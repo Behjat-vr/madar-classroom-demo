@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8f8fc">
+  <title>مدار | کلاس فضایی کسرها</title>
+  <meta name="description" content="یک کلاس تصویری فارسی برای شناخت کسرها با ژلی، راهنمای فضایی مدار.">
+  <link rel="icon" href="assets/madar.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="tutor.css">
+  <script defer src="icons.js"></script>
+  <script defer src="lesson.js"></script>
+  <script defer src="app.js"></script>
+  <script defer src="tutor-engine.js"></script>
+  <script defer src="tutor.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">رفتن به محتوای کلاس</a>
+  <header class="topbar">
+    <div class="nav-inner">
+      <a class="brand" href="index.html" aria-label="مدار، بازی‌خانهٔ ژلی"><img src="assets/madar.svg" alt="" width="42" height="42"><span>مدار</span></a>
+      <span class="nav-divider" aria-hidden="true"></span>
+      <nav aria-label="بخش‌های کلاس">
+        <a href="#class" id="nav-class"><i data-icon="board"></i>کلاس من</a>
+        <a href="#tutor" id="nav-tutor"><i data-icon="spark"></i>معلم خصوصی</a>
+        <a href="#homework" id="nav-homework"><i data-icon="flag"></i>تکلیف‌ها</a>
+        <a href="#journal" id="nav-journal"><i data-icon="book"></i>دفتر اکتشاف</a>
+      </nav>
+      <div class="nav-end">
+        <span class="star-total"><i data-icon="star"></i><span id="header-stars">۰ ستاره</span></span>
+        <button class="help-trigger" data-action="help" aria-label="راهنمای استفاده از کلاس"><i data-icon="help"></i></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="shell" tabindex="-1">
+    <div id="class-view">
+      <section class="hero" aria-labelledby="mission-title">
+        <img class="hero-art" src="assets/jelly-orbit.webp" alt="ژلی، روباه فضانورد، کنار سیاره‌های رنگارنگ دست تکان می‌دهد." fetchpriority="high">
+        <div class="hero-content">
+          <div class="subject"><i data-icon="planet"></i> ریاضی <span>•</span> پایهٔ سوم</div>
+          <h1 id="mission-title">مأموریت <em>کسرها</em></h1>
+          <p>با ژلی به فضا برو و سهم هر قسمت از یک کل را کشف کن.</p>
+          <div class="hero-meta"><span><i data-icon="flag"></i>۳ ایستگاه</span><b aria-hidden="true"></b><span><i data-icon="clock"></i>حدود ۵ دقیقه</span></div>
+          <a class="hero-tutor" href="#tutor">با ژلی درس بخوان<i data-icon="left"></i></a>
+        </div>
+      </section>
+      <div class="class-grid">
+        <section class="board card" aria-label="تختهٔ کلاس">
+          <header class="card-head"><h2><span class="heading-icon"><i data-icon="board"></i></span>تختهٔ کلاس</h2><span id="step-counter" class="step-counter"></span></header>
+          <div id="exercise"></div>
+        </section>
+        <aside class="sidebar" aria-label="ابزارهای این درس">
+          <section class="card route">
+            <h2><span class="heading-icon"><i data-icon="route"></i></span>مسیر مأموریت</h2>
+            <ol id="route-list"></ol>
+            <div class="progress-caption"><span>پیشرفت مأموریت</span><strong id="progress-number">۰ از ۳</strong></div>
+            <div id="progress" class="progress-track" role="progressbar" aria-label="ایستگاه‌های کامل‌شده" aria-valuemin="0" aria-valuemax="3"><span></span></div>
+          </section>
+          <section class="guide-card">
+            <div class="guide-eyebrow"><i data-icon="spark"></i> کارت یادگیری</div>
+            <h2>کسر یعنی چه؟</h2>
+            <button data-action="example" class="guide-link">با یک مثال ببین<i data-icon="left"></i></button>
+            <div class="flash-art" aria-hidden="true"><div class="mini-card back"></div><div class="mini-card front"><div class="flash-pie"></div><span>۱/۴</span></div><b>✧</b></div>
+          </section>
+        </aside>
+      </div>
+    </div>
+    <section id="tutor-view" hidden aria-labelledby="tutor-title">
+      <header class="tutor-header">
+        <img src="assets/jelly.webp" alt="" width="72" height="72">
+        <div><h1 id="tutor-title" tabindex="-1">معلم خصوصی ژلی</h1><p>ریاضی فارسی · کسرها</p><p id="tutor-connection" class="tutor-connection">درس و تمرین محلی</p></div>
+      </header>
+      <div class="tutor-layout">
+        <section class="card tutoring" aria-labelledby="tutor-room-title">
+          <header class="card-head"><h2 id="tutor-room-title"><i data-icon="board"></i>جلسهٔ من</h2><span class="step-counter" id="tutor-phase"></span></header>
+          <div class="tutor-room">
+            <div class="jelly-message" id="jelly-message" role="status" aria-atomic="true"></div>
+            <div id="tutor-activity"></div>
+            <div id="tutor-actions" class="tutor-actions"></div>
+          </div>
+          <form id="tutor-form" class="tutor-form">
+            <div class="composer-heading"><label for="tutor-input" id="tutor-input-label">جواب یا سؤال تو</label><button class="hint" type="button" id="tutor-ask" hidden aria-pressed="false">گفت‌وگو با ژلی</button></div>
+            <div><input id="tutor-input" maxlength="160" autocomplete="off" placeholder="مثلاً «مخرج چیه؟» یا «۳/۴»"><button class="primary" type="submit" id="tutor-send">بفرست<i data-icon="left"></i></button></div>
+            <p id="tutor-model-note" hidden>این سؤال به سرویس هوش مصنوعی فرستاده می‌شود. نام، شماره و نشانی‌ات را ننویس.</p>
+          </form>
+        </section>
+        <aside class="tutor-sidebar" aria-label="برنامه و گزارش">
+          <section class="card tutor-plan"><h2><i data-icon="route"></i>برنامهٔ ژلی</h2><ol id="tutor-plan"></ol><p id="tutor-order"></p></section>
+          <section class="card tutor-plan"><h2><i data-icon="book"></i>گزارش یادگیری</h2><div id="tutor-report"></div></section>
+          <section class="guide-card parent-card"><h2>کمک از بزرگ‌تر</h2><p>اگر گیر کردی، ژلی می‌گوید چه چیزی را با یک بزرگ‌تر تمرین کنی.</p><button class="guide-link" type="button" data-tutor="adult">دیدن پیشنهاد ژلی<i data-icon="left"></i></button></section>
+        </aside>
+      </div>
+      <dialog id="tutor-adult" aria-labelledby="tutor-adult-title">
+        <div class="dialog-head"><span class="heading-icon"><i data-icon="bulb"></i></span><form method="dialog"><button class="icon-button" aria-label="بستن"><i data-icon="close"></i></button></form></div>
+        <h2 id="tutor-adult-title">با هم تمرین کنیم</h2><p id="tutor-adult-text"></p>
+      </dialog>
+    </section>
+    <section id="homework-view" hidden aria-labelledby="homework-title">
+      <header class="tutor-header">
+        <img src="assets/jelly.webp" alt="" width="72" height="72">
+        <div><h1 id="homework-title" tabindex="-1">تکلیف‌های من</h1><p>تمرین‌هایی که ژلی برای تو انتخاب کرده</p></div>
+      </header>
+      <div id="homework-content" class="homework-content"></div>
+      <p id="homework-status" role="status" class="sr-only"></p>
+    </section>
+    <section id="journal-view" hidden aria-labelledby="journal-title">
+      <div class="journal-heading"><span class="journal-illustration"><i data-icon="book"></i></span><div><h1 id="journal-title" tabindex="-1">دفتر اکتشاف من</h1><p>آموخته‌های من از مأموریت کسرها</p></div></div>
+      <div id="journal-content" class="card journal-content"></div>
+    </section>
+    <p id="save-status" role="status" hidden></p>
+  </main>
+  <footer class="shell"><span><img src="assets/madar.svg" width="21" height="21" alt="">مدار</span><span>کلاس فضایی کودکان</span><a href="panel.html">ورود به پنل مدرسه</a></footer>
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <div class="dialog-head"><span class="heading-icon"><i data-icon="spark"></i></span><button class="icon-button" data-action="close" aria-label="بستن پنجره"><i data-icon="close"></i></button></div>
+    <h2 id="dialog-title"></h2><div id="dialog-body"></div>
+  </dialog>
+  <noscript>برای پاسخ دادن به تمرین‌های کلاس، جاوااسکریپت مرورگر را فعال کن.</noscript>
+</body>
+</html>
