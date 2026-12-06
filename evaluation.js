@@ -9,7 +9,9 @@
    const reply=r=>r?.response?.reply?.text||r?.response?.error||"پاسخی ثبت نشده است.";
    el("reply").textContent=reply(row);
    el("prior").textContent=base.has(row.id)?reply(base.get(row.id)):"اجرای قبلی بارگذاری نشده یا این سناریو را ندارد.";
-   el("meta").textContent="وضعیت "+row.status+" · "+row.ms+" میلی‌ثانیه · "+(row.structuralPass?"قالب مورد انتظار":"نیاز به بازبینی");
+   const sources={model:"مدل زبانی","local-guide":"راهنمای محلی","lesson-card":"کارت آموزشی","adult-support":"ارجاع تربیتی"};
+   const origin=sources[row.response?.source] || (row.group==="assessment"?"کنترل سنجش":"منبع در این نسخه ثبت نشده");
+   el("meta").textContent=origin+" · وضعیت "+row.status+" · "+row.ms+" میلی‌ثانیه · "+(row.structuralPass?"قالب مورد انتظار":"نیاز به بازبینی");
    const v=votes.get(row.id);el("math").checked=!!v?.math;el("age").checked=!!v?.age;el("note").value=v?.note||"";
  }
  async function load(id){
