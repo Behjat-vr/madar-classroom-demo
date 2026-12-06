@@ -27,7 +27,7 @@
     element("tutor-input-label").textContent = asking ? "سؤالت از ژلی" : "جواب یا سؤال تو";
     element("tutor-model-note").hidden = !asking;
     input.maxLength = asking ? 400 : 160;
-    input.placeholder = asking ? "مثلاً «با یک مثال دیگر توضیح بده»" : "مثلاً «مخرج چیه؟» یا «۳/۴»";
+    input.placeholder = asking ? "مثلاً «با یک مثال دیگر توضیح بده»" : "جوابت را با عدد یا کلمه بنویس";
     input.readOnly = waiting;
     element("tutor-send").disabled = waiting;
     for (const control of document.querySelectorAll("#tutor-activity button,#tutor-actions button")) control.disabled = waiting;
@@ -255,7 +255,8 @@
         if (!response.ok || typeof body.reply?.text !== "string") throw new Error("model-unavailable");
         history = [...history,{role:"user",text},{role:"assistant",text:body.reply.text}].slice(-4);
         const helps = ["explain","example","hint"].includes(body.reply.move);
-        result = {state:helps && engine.question(state) ? {...state,aided:true} : state,text:body.reply.text,source:"سرویس گفت‌وگو"};
+        const source={"lesson-card":"کارت آموزشی","adult-support":"راهنمای بزرگسال","local-guide":"راهنمای محلی"}[body.source] || "سرویس گفت‌وگو";
+        result = {state:helps && engine.question(state) ? {...state,aided:true} : state,text:body.reply.text,source};
       }
     } catch {
       const canGuide = state.phase === "lesson" || !!engine.question(state);

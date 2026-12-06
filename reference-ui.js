@@ -29,7 +29,7 @@
         tick.textContent=i===0?"۰":i===divisions?"۱":i===point?fa(point)+"/"+fa(divisions):"";
         if(i===point)tick.className="marked";line.append(tick);
       }
-      el("strips").append(line);
+      const label=document.createElement("small");label.textContent="خط اعدادِ مثال ژلی";el("strips").append(label,line);
     }
     el("answer-form").hidden=!view.tools.includes("answer");
     el("answer-form").querySelector("button").disabled=busy;
@@ -65,7 +65,7 @@
         try{view=await remote();pending=null;el("notice").textContent="وضعیت تازه‌ی حساب بازیابی شد.";}
         catch{el("notice").textContent="اتصال برقرار نشد؛ برای بازیابی جلسه دوباره تلاش کن.";}
       }
-      else el("notice").textContent=e.status===422 ? "یک کسر کامل بنویس؛ مثلاً سه پنجم." : "درخواست ثبت نشد. دوباره تلاش کن یا وارد حساب مدرسه شو.";
+      else el("notice").textContent=e.status===422 ? "یک کسر کامل بنویس؛ صورت و مخرج را با خط کسر از هم جدا کن." : "درخواست ثبت نشد. دوباره تلاش کن یا وارد حساب مدرسه شو.";
     }finally{busy=false;draw();}
   }
   el("answer-form").onsubmit=e=>{e.preventDefault();send("answer");};
