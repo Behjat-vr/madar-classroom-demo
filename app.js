@@ -93,7 +93,7 @@ function drawExercise() {
   }
   const rec = record();
   const solved = passed(session.step);
-  const assistant = '<div class="teacher"><img src="assets/jelly.webp" alt="" width="42" height="42"><div><strong>ژلی</strong><span class="teacher-role">راهنمای فضایی تو</span><p>' + stage.teaching + '</p></div></div>';
+  const assistant = '<div class="teacher"><img src="assets/jelly-class.webp" alt="" width="42" height="42"><div><strong>ژلی</strong><span class="teacher-role">معلم خصوصی تو</span><p>' + stage.teaching + '</p></div></div>';
   const choices = stage.choices.map((choice,i) => option(choice,i,rec,solved)).join("");
   let action = '<button class="primary" data-action="check"' + (rec.selected === null || rec.selected === rec.checked ? ' disabled' : '') + '>بررسی پاسخ' + icon("left") + '</button>';
   if (solved) action = studentButton("next",session.step === 2 ? "پایان مأموریت" : "ایستگاه بعدی","left");

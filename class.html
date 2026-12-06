@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f8f8fc">
-  <title>مدار | کلاس فضایی کسرها</title>
+  <title>SLVR | کلاس ژلی</title>
   <meta name="description" content="یک کلاس تصویری فارسی برای شناخت کسرها با ژلی، راهنمای فضایی مدار.">
-  <link rel="icon" href="assets/madar.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/school-mark.svg" type="image/svg+xml">
   <link rel="preload" href="assets/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="tutor.css">
@@ -15,12 +15,13 @@
   <script defer src="app.js"></script>
   <script defer src="tutor-engine.js"></script>
   <script defer src="tutor.js"></script>
+  <link rel="stylesheet" href="campus.css">
 </head>
-<body>
+<body data-static-demo="true">
   <a class="skip" href="#main">رفتن به محتوای کلاس</a>
   <header class="topbar">
     <div class="nav-inner">
-      <a class="brand" href="index.html" aria-label="مدار، بازی‌خانهٔ ژلی"><img src="assets/madar.svg" alt="" width="42" height="42"><span>مدار</span></a>
+      <a class="brand" href="index.html" aria-label="ورود به مدرسه‌ی ژلی"><img src="assets/school-mark.svg" alt="" width="42" height="42"><span>مدرسه‌ی ژلی</span></a>
       <span class="nav-divider" aria-hidden="true"></span>
       <nav aria-label="بخش‌های کلاس">
         <a href="#class" id="nav-class"><i data-icon="board"></i>کلاس من</a>
@@ -37,11 +38,11 @@
   <main id="main" class="shell" tabindex="-1">
     <div id="class-view">
       <section class="hero" aria-labelledby="mission-title">
-        <img class="hero-art" src="assets/jelly-orbit.webp" alt="ژلی، روباه فضانورد، کنار سیاره‌های رنگارنگ دست تکان می‌دهد." fetchpriority="high">
+        <img class="hero-art" src="assets/school-board.webp" alt="ژلی در کلاس کسرها" fetchpriority="high">
         <div class="hero-content">
           <div class="subject"><i data-icon="planet"></i> ریاضی <span>•</span> پایهٔ سوم</div>
           <h1 id="mission-title">مأموریت <em>کسرها</em></h1>
-          <p>با ژلی به فضا برو و سهم هر قسمت از یک کل را کشف کن.</p>
+          <p>با ژلی روی تخته تمرین کن و سهم هر قسمت از یک کل را کشف کن.</p>
           <div class="hero-meta"><span><i data-icon="flag"></i>۳ ایستگاه</span><b aria-hidden="true"></b><span><i data-icon="clock"></i>حدود ۵ دقیقه</span></div>
           <a class="hero-tutor" href="#tutor">با ژلی درس بخوان<i data-icon="left"></i></a>
         </div>
@@ -69,8 +70,8 @@
     </div>
     <section id="tutor-view" hidden aria-labelledby="tutor-title">
       <header class="tutor-header">
-        <img src="assets/jelly.webp" alt="" width="72" height="72">
-        <div><h1 id="tutor-title" tabindex="-1">معلم خصوصی ژلی</h1><p>ریاضی فارسی · کسرها</p><p id="tutor-connection" class="tutor-connection">درس و تمرین محلی</p></div>
+        <img src="assets/jelly-class.webp" alt="" width="72" height="72">
+        <div><h1 id="tutor-title" tabindex="-1">معلم خصوصی ژلی</h1><p>مدرسه‌ی آزمایشی SLVR · ریاضی سوم</p><p id="tutor-connection" class="tutor-connection">درس و تمرین محلی</p></div>
       </header>
       <div class="tutor-layout">
         <section class="card tutoring" aria-labelledby="tutor-room-title">
@@ -99,7 +100,7 @@
     </section>
     <section id="homework-view" hidden aria-labelledby="homework-title">
       <header class="tutor-header">
-        <img src="assets/jelly.webp" alt="" width="72" height="72">
+        <img src="assets/jelly-class.webp" alt="" width="72" height="72">
         <div><h1 id="homework-title" tabindex="-1">تکلیف‌های من</h1><p>تمرین‌هایی که ژلی برای تو انتخاب کرده</p></div>
       </header>
       <div id="homework-content" class="homework-content"></div>
@@ -111,7 +112,7 @@
     </section>
     <p id="save-status" role="status" hidden></p>
   </main>
-  <footer class="shell"><span><img src="assets/madar.svg" width="21" height="21" alt="">مدار</span><span>کلاس فضایی کودکان</span><a href="panel.html">ورود به پنل مدرسه</a></footer>
+  <footer class="shell"><span><img src="assets/school-mark.svg" width="21" height="21" alt="">مدار</span><span>کلاس فضایی کودکان</span><a href="panel.html">ورود به پنل مدرسه</a></footer>
   <dialog id="dialog" aria-labelledby="dialog-title">
     <div class="dialog-head"><span class="heading-icon"><i data-icon="spark"></i></span><button class="icon-button" data-action="close" aria-label="بستن پنجره"><i data-icon="close"></i></button></div>
     <h2 id="dialog-title"></h2><div id="dialog-body"></div>

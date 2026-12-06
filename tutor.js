@@ -8,6 +8,7 @@
   const key = "madar.tutor.v1";
   let modelReady = false, asking = false, waiting = false;
   let history = [];
+  let replySource = "موتور درس";
   let state = engine.initial();
   let message = "سلام، من ژلی‌ام! اول چند سؤال کوتاه می‌پرسم تا بفهمم از کجا شروع کنیم. با سرعت خودت پیش برو.";
   try {
@@ -32,7 +33,7 @@
     for (const control of document.querySelectorAll("#tutor-activity button,#tutor-actions button")) control.disabled = waiting;
   }
   function showMessage() {
-    element("jelly-message").replaceChildren(node("strong","ژلی"),node("p",message));
+    element("jelly-message").replaceChildren(node("strong","ژلی · " + replySource),node("p",message));
   }
 
   function node(tag,text,className) {
@@ -215,6 +216,7 @@
     composer();
   }
   function commit(result) {
+    replySource = result.source || "موتور درس";
     const assigned = state.phase === "assessment" && result.state.phase === "homework";
     message = result.text + (assigned ? " بر اساس سنجش، تمرین‌هایت را در بخش تکلیف‌ها گذاشتم." : "");
     if (result.state !== state) {
@@ -231,6 +233,7 @@
   async function askModel(text) {
     const requestState = state;
     waiting = true;
+    replySource = "در انتظار مدل";
     message = "دارم به سؤالت فکر می‌کنم…";
     showMessage();
     composer();
@@ -250,12 +253,12 @@
         if (!response.ok || typeof body.reply?.text !== "string") throw new Error("model-unavailable");
         history = [...history,{role:"user",text},{role:"assistant",text:body.reply.text}].slice(-4);
         const helps = ["explain","example","hint"].includes(body.reply.move);
-        result = {state:helps && engine.question(state) ? {...state,aided:true} : state,text:body.reply.text};
+        result = {state:helps && engine.question(state) ? {...state,aided:true} : state,text:body.reply.text,source:"سرویس گفت‌وگو"};
       }
     } catch {
       const canGuide = state.phase === "lesson" || !!engine.question(state);
       const local = canGuide ? engine.command(state,"hint") : {state,text:"می‌توانی گزارش را ببینی یا جلسهٔ تازه‌ای شروع کنی."};
-      result = {...local,text:"الان جواب آنلاین در دسترس نیست. " + local.text};
+      result = {...local,source:"راهنمای محلی",text:"الان جواب آنلاین در دسترس نیست. " + local.text};
     } finally {
       waiting = false;
       asking = false;
@@ -293,6 +296,7 @@
     try { state = engine.restore(JSON.parse(event.newValue)); }
     catch { return; }
     history = [];
+    replySource = "موتور درس";
     message = "پیشرفت جلسه از پنجرهٔ دیگر به‌روز شد.";
     draw();
   });
@@ -317,12 +321,12 @@
     input.focus({preventScroll:true});
   });
   draw();
-  if (location.protocol === "http:" || location.protocol === "https:") {
+  if (!document.body.dataset.staticDemo && ["http:", "https:"].includes(location.protocol)) {
     fetch("/api/tutor/status", {cache:"no-store",signal:AbortSignal.timeout(3500)})
       .then(response => response.ok ? response.json() : null)
       .then(body => {
         modelReady = body?.configured === true;
-        if (modelReady) element("tutor-connection").textContent = "گفت‌وگوی هوشمند فعال";
+        if (modelReady) element("tutor-connection").textContent = "اتصال مدل پیکربندی شده";
         composer();
       }).catch(() => {});
   }
