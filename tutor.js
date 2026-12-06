@@ -187,6 +187,7 @@
     actions.append(button("بگذار برای مرور","skip","hint"));
   }
   function draw() {
+    document.querySelector("[data-conversation]")?.dispatchEvent(new CustomEvent("teacher-exam",{detail:state.phase==="assessment" || (state.phase==="diagnosis" && state.position>0)}));
     const q = engine.question(state);
     element("tutor-phase").textContent = engine.labels[state.phase];
     showMessage();

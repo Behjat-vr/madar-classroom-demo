@@ -43,6 +43,7 @@
   }
   document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => {
     mode = b.dataset.mode;
+    document.querySelector("[data-conversation]")?.dispatchEvent(new CustomEvent("teacher-exam",{detail:mode==="assessment"}));
     document.querySelectorAll("[data-mode]").forEach(item => item.setAttribute("aria-pressed", String(item === b)));
     start();
   });
