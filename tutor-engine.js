@@ -179,7 +179,7 @@ const tutorEngine = (() => {
     if (index >= 0) {
       const q = question(s);
       const tested = q && (s.phase === "diagnosis" || s.phase === "assessment");
-      if (tested && index === q.skill) return command(s,"hint");
+      if (tested) return command(s,"hint");
       return {state:q && index === q.skill ? {...s,aided:true} : s,text:skills[index].lesson + " " + skills[index].example};
     }
     return answer(s,v);

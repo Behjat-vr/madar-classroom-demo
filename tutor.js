@@ -247,7 +247,9 @@
       });
       const body = await response.json();
       if (state !== requestState) return;
-      if (body.error === "personal-info") {
+      if(body.error==="independent-assessment"){
+        result={state,text:"در حساب مدرسه‌ی تو سنجش مستقل کارگاه باز است. ابتدا آن مسئله را تکمیل کن."};
+      } else if (body.error === "personal-info") {
         result = {state,text:"سؤالت را دوباره بنویس و شماره، ایمیل یا لینک را از آن بردار."};
       } else {
         if (!response.ok || typeof body.reply?.text !== "string") throw new Error("model-unavailable");
