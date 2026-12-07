@@ -1,13 +1,18 @@
 "use strict";
 (() => {
   const get = id => document.getElementById(id);
+  const chat = document.querySelector("[data-conversation]");
   const outcomes = { independent: "مستقل", guided: "با راهنمایی", review: "برای مرور" };
-  let mode = "practice", round = 0, skill = 0, state;
+  let mode = "practice", round = 0, skill = 0, state, board;
+  function updateChat() {
+    chat.dispatchEvent(new CustomEvent("teacher-board",{detail:board}));
+    chat.dispatchEvent(new CustomEvent("teacher-exam",{detail:mode === "assessment" && !state.results.length}));
+  }
   function start() {
-    state = { ...tutorEngine.initial(), phase: mode, round };
-    if(mode==="practice")state.order=[skill,...state.order.filter(i=>i!==skill)];
-    else state.position=skill;
+    state = tutorEngine.labState(mode,skill,round);
     const q = tutorEngine.question(state);
+    board = mode === "practice" ? {skill,round,description:tutorEngine.describeQuestion(q)} : null;
+    updateChat();
     get("problem-title").textContent = q.prompt;
     const bar = get("sample-bar");
     bar.replaceChildren();
@@ -28,12 +33,18 @@
     get("lab-form").hidden = false;
     get("lab-hint").hidden = mode !== "practice";
     get("lab-next").hidden = true;
+    const livePractice = mode === "practice" && chat.dataset.live === "true";
+    get("lab-answer-label").textContent = livePractice ? "جواب یا سؤالت از ژلی" : "جواب تو";
+    get("lab-help-note").hidden = !livePractice;
+    get("lab-submit").textContent = livePractice ? "بفرست" : "بررسی جواب";
   }
   function apply(result) {
     state = result.state;
     get("lab-reply").textContent = result.text;
     const last = state.results.at(-1);
     if (last) {
+      board = null;
+      updateChat();
       get("lab-result").textContent = "نتیجه‌ی این پاسخ: " + outcomes[last.outcome];
       get("lab-form").hidden = true;
       get("lab-hint").hidden = true;
@@ -43,13 +54,27 @@
   }
   document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => {
     mode = b.dataset.mode;
-    document.querySelector("[data-conversation]")?.dispatchEvent(new CustomEvent("teacher-exam",{detail:mode==="assessment"}));
     document.querySelectorAll("[data-mode]").forEach(item => item.setAttribute("aria-pressed", String(item === b)));
     start();
   });
-  get("lab-form").onsubmit = e => { e.preventDefault(); apply(tutorEngine.say(state, get("lab-answer").value)); };
+  chat.addEventListener("teacher-guidance", e => {
+    if (board && e.detail === board) state = {...state,aided:true};
+  });
+  get("lab-form").onsubmit = e => {
+    e.preventDefault();
+    const text = get("lab-answer").value.trim();
+    if (board && /\p{L}/u.test(text) && !tutorEngine.readAnswer(tutorEngine.question(state),text)) {
+      const request = {text,transferred:false};
+      const event = new CustomEvent("teacher-question",{cancelable:true,detail:request});
+      if (!chat.dispatchEvent(event)) {
+        if (request.transferred) get("lab-answer").value = "";
+        return;
+      }
+    }
+    apply(tutorEngine.say(state,text));
+  };
   get("lab-skill").onchange=e=>{skill=Number(e.target.value);round=0;start();};
-  get("lab-hint").onclick = () => apply(tutorEngine.command(state, "hint"));
-  get("lab-next").onclick = () => { round++; start(); get("lab-answer").focus(); };
+  get("lab-hint").onclick = () => apply(tutorEngine.command(state,"hint"));
+  get("lab-next").onclick = () => { round = (round+1)%10001; start(); get("lab-answer").focus(); };
   start();
 })();

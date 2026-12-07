@@ -47,6 +47,18 @@ const tutorEngine = (() => {
     return {skill, prompt:"مجموع این دو کسر را بنویس.", expression:[frac(a,c), "+", frac(b,c)], n:a+b, d:c, terms:[a,b],
       explain:fa(a) + " و " + fa(b) + " روی هم " + fa(a+b) + " می‌شوند. مخرج " + fa(c) + " می‌ماند. جواب " + frac(a+b,c) + " است."};
   }
+  function labState(phase,skill,round) {
+    const state = {...initial(),phase,round};
+    if (phase === "practice") state.order = [skill,...state.order.filter(i => i !== skill)];
+    else state.position = skill;
+    return state;
+  }
+  function describeQuestion(q) {
+    const visual = q.bar
+      ? "نوار " + fa(q.bar.count) + " قسمت مساوی دارد و " + fa(q.bar.lit) + " قسمت آن رنگی است."
+      : q.expression.join(" ");
+    return q.prompt + " " + visual;
+  }
   function readAnswer(q,value) {
     const v = normalize(value).replace(/[.!؟?]/g,"").trim()
       .replace(/^(?:جوابم|جواب|پاسخ من|پاسخ)\s*(?:اینه|می شود)?\s*[:،]?\s+/,"")
@@ -184,6 +196,6 @@ const tutorEngine = (() => {
     }
     return answer(s,v);
   }
-  return {initial,restore,question,topic,say,command,skills,labels,modes,classwork,completeClasswork};
+  return {initial,restore,question,topic,say,command,skills,labels,modes,classwork,completeClasswork,labState,describeQuestion,readAnswer};
 })();
 if (typeof module === "object" && module.exports) module.exports = tutorEngine;
