@@ -3,7 +3,9 @@
   const section = document.querySelector("[data-conversation]");
   if (!section) return;
   const practice = document.getElementById(section.dataset.conversation);
-  const isStatic = document.body.hasAttribute("data-static-demo") || location.hostname.endsWith(".github.io") || location.protocol === "file:";
+  const hostedEndpoint = location.protocol === "https:" && document.body.dataset.conversationApi;
+  const endpoint = hostedEndpoint || "/api/tutor/conversation";
+  const isStatic = !hostedEndpoint && (document.body.hasAttribute("data-static-demo") || location.hostname.endsWith(".github.io") || location.protocol === "file:");
   section.dataset.live = String(!isStatic);
 
   function element(tag, text) {
@@ -133,9 +135,10 @@
     try {
       const body = {text,history};
       if (board) body.practice = {skill:board.skill,round:board.round};
-      const response = await fetch("/api/tutor/conversation",{
+      const response = await fetch(endpoint,{
         method:"POST", headers:{"Content-Type":"application/json"},
-        signal:controller.signal, body:JSON.stringify(body)
+        signal:controller.signal, body:JSON.stringify(body),
+        credentials:hostedEndpoint ? "omit" : "same-origin",redirect:"error"
       });
       const data = await response.json();
       controller.signal.throwIfAborted();
@@ -147,6 +150,7 @@
           countdown();
         } else {
           const errors = {
+            "daily-quota":"سهمیهٔ رایگان گفت‌وگوی امروز تمام شد. تمرین و سنجش در دسترس است و فردا می‌توانی دوباره با ژلی حرف بزنی.",
             "personal-info":"اطلاعات تماس را بردار و دوباره بفرست.",
             "independent-assessment":"سنجش مستقل کارگاه جمع کسرها هنوز باز است. پس از پایان آن می‌توانی پیامت را بفرستی.",
             "offline":"اتصال مدل در پنل مدیر مدرسه به تنظیم نیاز دارد. پیامت در کادر مانده است."
