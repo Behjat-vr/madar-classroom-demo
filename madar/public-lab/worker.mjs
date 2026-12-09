@@ -41,14 +41,14 @@ async function readBody(request) {
 export default {
   async fetch(request,env) {
     const route=new URL(request.url).pathname;
-    if (!["/api/tutor/conversation","/api/studio"].includes(route)) return json({error:"missing"},404);
+    if (!["/api/tutor/conversation","/api/studio","/api/public-studio"].includes(route)) return json({error:"missing"},404);
     if (request.headers.get("Origin") !== origin) return json({error:"origin"},403);
     if (request.method === "OPTIONS") return new Response(null,{status:204,headers});
     if (request.method !== "POST") return json({error:"method"},405);
     if (!/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type") || "")) return json({error:"content-type"},415);
 
     const body = await readBody(request);
-    if (route==="/api/studio") return hostedStudio(request,env,body,json);
+    if (route==="/api/studio" || route==="/api/public-studio") return hostedStudio(request,env,body,json);
     const text = tutor.childText(body?.text);
     if (!text) return json({error:"invalid-request"},400);
     const board = tutor.boardPrompt(body.practice);
