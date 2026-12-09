@@ -78,7 +78,7 @@ body:has(.campus-head),body.student-space{background:radial-gradient(ellipse at 
     }
   }
 
-  body:not(.student-space) :is(button:not(:disabled), a.start, a.cta, a.hero-tutor, a.school, a#enter, .staff-header nav > a:last-child):active {
+  body:not(.student-space) :is(button:not(:disabled), a.start, a.cta, a.hero-tutor, a.school, a#enter, .staff-header nav > a:last-child):is(:active,.school-pressed) {
     translate: 0 0;
     scale: .97;
     transition-duration: 65ms;
