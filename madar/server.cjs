@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {pipeline} = require("node:stream/promises");
 const {skills,labels} = require("./dist/tutor-engine.js");
-const {childText,contactInfo,adult,needsAdult,conversationPrompt,boardPrompt,historyMessages,activityPrompt,activityReply,editorPrompt} = require("./conversation.cjs");
+const {childText,contactInfo,adult,needsAdult,conversationPrompt,boardPrompt,historyMessages,activityPrompt,activityReply,editorPrompt,studioToolPrompt,parseStudioToolIntent,parseModelToolCommand,formatToolConversationReply} = require("./conversation.cjs");
 const {createSchool} = require("./school.cjs");
 const {teachingCard,localGuide} = require("./teaching-cards.cjs");
 
@@ -98,9 +98,25 @@ function replyFrom(response) {
   if (!moves.includes(reply?.move) || !msg || msg.length > 480 || contactInfo(msg)) throw new Error("invalid-reply");
   return {move:reply.move,text:msg};
 }
+async function runConversationTool(req,res,cmd) {
+  try {
+    const data = await school.runStudioTool(req,cmd.tool,cmd.args);
+    if (!data) return false;
+    return json(res,200,{
+      source:"agent-tool",
+      reply:{text:formatToolConversationReply(cmd.tool,data)},
+      toolResult:{tool:cmd.tool,ok:true,data}
+    });
+  } catch (error) {
+    return json(res,200,{
+      source:"agent-tool",
+      reply:{text:error.details?.message || "برای اجرای این درخواست، زمینهٔ کلاس یا درس را دقیق‌تر مشخص کنید."},
+      toolResult:{tool:cmd.tool,ok:false,status:error.status || 400,error:error.message,...(error.details || {})}
+    });
+  }
+}
 async function coach(req,res,conversation=false) {
   if (req.headers.origin !== appOrigin || !/^application\/json(?:;|$)/i.test(req.headers["content-type"] || "")) return json(res,403,{error:"origin"});
-  if (!configured()) return json(res,503,{error:"offline"});
   let body;
   try { body = await bodyFrom(req,conversation ? 96 * 1024 : 12000); } catch { return json(res,400,{error:"invalid-request"}); }
   const text = childText(body?.text);
@@ -108,7 +124,22 @@ async function coach(req,res,conversation=false) {
   const boardContext = conversation ? boardPrompt(body.practice) : "";
   if (boardContext === null) return json(res,400,{error:"invalid-request"});
   if (contactInfo(text)) return json(res,422,{error:"personal-info"});
-  if (needsAdult(text)) return json(res,200,{reply:adult,source:"adult-support"});
+  if (needsAdult(text)) {
+    let escalationId;
+    try {
+      if (school.actorRole(req) === "student") {
+        const esc = await school.runStudioTool(req,"escalate_to_human",{category:"child-safety",classId:body.studioContext?.classId,release:body.studioContext?.release});
+        escalationId = esc?.escalationId;
+      }
+    } catch { /* Never block adult support reply. */ }
+    return json(res,200,{reply:adult,source:"adult-support",...(escalationId ? {escalationId} : {})});
+  }
+  const actorRole = conversation ? school.actorRole(req) : null;
+  if (conversation && actorRole) {
+    const directCmd = parseStudioToolIntent(text,actorRole,body.studioContext);
+    if (directCmd) return await runConversationTool(req,res,directCmd);
+  }
+  if (!configured()) return json(res,503,{error:"offline"});
   const now = Date.now();
   const local=(reason)=>conversation ? json(res,503,{error:"conversation-unavailable",reason,retryIn:Math.max(0,Math.ceil((providerRetryAt-Date.now())/1000))}) : json(res,200,{...localGuide(text,skills[body.skill],body.phase),reason});
   if(now<providerRetryAt)return local("provider-cooldown");
@@ -131,7 +162,7 @@ async function coach(req,res,conversation=false) {
     const grounding=card ? "\nنکته‌ی آموزشی مرتبط با پرسش فعلی: "+card.text : "";
     const parameters = {
       model, [tokenField]:1024,
-      messages:[{role:"system",content:conversation ? [conversationPrompt,boardContext,body.activities === true ? activityPrompt + "\n" + editorPrompt(body.editor) : ""].join("\n") : prompt + "\n" + context + grounding}, ...history, {role:"user",content:text}]
+      messages:[{role:"system",content:conversation ? [conversationPrompt,boardContext,body.activities === true ? activityPrompt + "\n" + editorPrompt(body.editor) : "",studioToolPrompt(actorRole)].filter(Boolean).join("\n") : prompt + "\n" + context + grounding}, ...history, {role:"user",content:text}]
     };
     if (official || process.env.MADAR_SEND_STORE_FALSE === "1") parameters.store = false;
     let servingModel=model,completion;
@@ -145,6 +176,8 @@ async function coach(req,res,conversation=false) {
     if(conversation){
       const words=completion.choices?.[0]?.message?.content?.trim();
       if(!words || words.length>1500 || contactInfo(words))throw Error("invalid-reply");
+      const modelToolCmd = parseModelToolCommand(words,actorRole,body.studioContext);
+      if (modelToolCmd) return await runConversationTool(req,res,modelToolCmd);
       reply=activityReply(words,body.activities === true);
     }else reply=replyFrom(completion);
     if (official) {

@@ -181,6 +181,11 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
     const token=getToken(req);
     return token && sql("SELECT u.id,u.username,u.name,u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires>? AND u.active=1").get(encode(token),Date.now());
   }
+  function studioActorFor(u) {
+    const classes = u.role==="teacher" ? sql("SELECT id,name FROM classes WHERE teacher_id=?").all(u.id) :
+      sql("SELECT c.id,c.name FROM classes c JOIN enrollment e ON c.id=e.class_id WHERE e.student_id=?").all(u.id);
+    return {role:u.role,owner:String(u.id),name:u.name,children:u.role==="parent"?sql("SELECT student_id FROM family WHERE parent_id=?").all(u.id).map(r=>String(r.student_id)):[],classes};
+  }
   async function school(req,res,url) {
     try {
       const get = req.method === "GET", post = req.method === "POST";
@@ -205,11 +210,6 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
       }
       const user = currentUser(req);
       need(user,"session",401);
-      const studioActorFor = u => {
-        const classes = u.role==="teacher" ? sql("SELECT id,name FROM classes WHERE teacher_id=?").all(u.id) :
-          sql("SELECT c.id,c.name FROM classes c JOIN enrollment e ON c.id=e.class_id WHERE e.student_id=?").all(u.id);
-        return {role:u.role,owner:String(u.id),name:u.name,children:u.role==="parent"?sql("SELECT student_id FROM family WHERE parent_id=?").all(u.id).map(r=>String(r.student_id)):[],classes};
-      };
       if (route === "agent-tools" && get) {
         const {listToolsForRole} = require("./agent-tools.cjs");
         return json(res,200,{role:user.role,tools:listToolsForRole(user.role)});
@@ -306,6 +306,13 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
   school.inIndependentReference=req=>{
     const user=currentUser(req);
     return user?.role==="student" && ["transfer","retention"].includes(reference.get(user.id).stage);
+  };
+  school.actorRole = req => currentUser(req)?.role || null;
+  school.runStudioTool = async (req,toolName,args) => {
+    const user = currentUser(req);
+    if (!user) return null;
+    const {dispatchTool} = require("./agent-tools.cjs");
+    return dispatchTool(studioDB,studioActorFor(user),toolName,args,generateLesson);
   };
   return school;
 }

@@ -66,4 +66,66 @@ function activityReply(words,enabled) {
   return {text:kind === "exercise" ? "بیا یک تمرین از " + skills[skill].name + " را اینجا حل کنیم." :
     "تکلیف " + skills[skill].name + " را با هم باز کنیم.",activity:{kind,skill,...(match[3] ? {count:Number(match[3]),days:Number(match[4])} : {})}};
 }
-module.exports = {childText,contactInfo,adult,needsAdult,conversationPrompt,boardPrompt,historyMessages,activityPrompt,activityReply,editorPrompt};
+function studioToolPrompt(role) {
+  if (role === "teacher") {
+    return "در نقش معلم، اگر کاربر خواست از سؤال‌های تأییدشدهٔ درس منتشرشده تمرین و تکلیف آماده کنی، فقط فرمان @prepare_pack P H بنویس (P تعداد تمرین و H تعداد تکلیف؛ مثال: @prepare_pack 2 1). هرگز بدون تأیید صریح معلم انتشار را اعلام نکن و نمره یا پاسخ مرجع را خودسرانه تغییر نده.";
+  }
+  return "";
+}
+function parseStudioToolIntent(text,role,ctx = {}) {
+  if (!role || typeof text !== "string") return null;
+  const clean = text.trim().normalize("NFKC").replace(/\u200C/g," ");
+  const scope = {};
+  if (ctx && typeof ctx === "object") {
+    if (ctx.classId !== undefined && ctx.classId !== null && String(ctx.classId).trim() !== "") scope.classId = String(ctx.classId);
+    if (typeof ctx.lesson === "string" && ctx.lesson.trim()) scope.lesson = ctx.lesson.trim();
+    if (Number.isSafeInteger(ctx.release) && ctx.release > 0) scope.release = ctx.release;
+    if (typeof ctx.packId === "string" && ctx.packId.trim()) scope.packId = ctx.packId.trim();
+  }
+  if (role === "teacher") {
+    const hasPackVerb = /(?:آماده\s*کن|بساز|بچین|جدا\s*کن|درست\s*کن|انتخاب\s*کن)/u.test(clean);
+    const hasApprovedCue = /(?:تأیید\s*شده|تایید\s*شده|همین\s*درس|منتشر\s*شده)/u.test(clean);
+    const hasCounts = /(?:\d+|یه|یک|دو|سه|چهار|پنج|شش|هفت|هشت|نه|ده)\s*(?:تا\s*)?(?:(?:سؤال|سوال|پرسش)\s*)?(?:تمرینی?|تکلیفی?)/u.test(clean);
+    if (hasPackVerb && hasCounts && hasApprovedCue) {
+      return {tool:"prepare_lesson_pack",args:{...scope,instruction:text.trim()}};
+    }
+    if (/(?:گزارش\s*(?:پیشرفت|کلاس|نتایج)|نتیجه\s*دانش\s*آموز)/.test(clean)) {
+      return {tool:"get_progress_report",args:{}};
+    }
+  }
+  if (role === "parent") {
+    if (/(?:گزارش|نتیجه|پیشرفت|نمره).{0,24}(?:فرزند|بچه|کودک|پسرم|دخترم)/.test(clean)) {
+      return {tool:"get_progress_report",args:{}};
+    }
+  }
+  if (role === "student") {
+    if (/(?:گزارش\s*پیشرفت|نمره\s*ام|نمره\s*من|نتیجه\s*تکلیف)/.test(clean)) {
+      return {tool:"get_progress_report",args:{}};
+    }
+  }
+  return null;
+}
+function parseModelToolCommand(words,role,ctx = {}) {
+  if (role !== "teacher" || typeof words !== "string") return null;
+  const m = /^@prepare_pack\s+(\d{1,2})\s+(\d{1,2})\s*$/i.exec(words.trim());
+  if (!m) return null;
+  const scope = {};
+  if (ctx && typeof ctx === "object") {
+    if (ctx.classId !== undefined && ctx.classId !== null && String(ctx.classId).trim() !== "") scope.classId = String(ctx.classId);
+    if (typeof ctx.lesson === "string" && ctx.lesson.trim()) scope.lesson = ctx.lesson.trim();
+    if (Number.isSafeInteger(ctx.release) && ctx.release > 0) scope.release = ctx.release;
+  }
+  return {tool:"prepare_lesson_pack",args:{...scope,practiceCount:Number(m[1]),homeworkCount:Number(m[2])}};
+}
+function formatToolConversationReply(tool,data) {
+  if (tool === "prepare_lesson_pack") {
+    return "پیش‌نویس «" + data.title + "» از نسخهٔ منتشرشدهٔ #" + data.release + " آماده شد (" + data.counts.practice + " تمرین و " + data.counts.homework + " تکلیف). لطفاً سؤال‌ها را مرور و برای انتشار در کلاس تأیید کنید.";
+  }
+  if (tool === "get_progress_report") {
+    const s = data.summary || {};
+    if (!s.totalAnswers) return "هنوز پاسخی در این دامنه ثبت نشده است.";
+    return "خلاصهٔ پیشرفت: " + s.totalAnswers + " پاسخ ثبت‌شده، " + s.correctCount + " پاسخ درست، " + s.needsReviewCount + " مورد در انتظار بررسی معلم" + (s.averageScore !== null ? " و میانگین نمره " + s.averageScore + " از ۲۰." : ".");
+  }
+  return "درخواست شما با موفقیت اجرا شد.";
+}
+module.exports = {childText,contactInfo,adult,needsAdult,conversationPrompt,boardPrompt,historyMessages,activityPrompt,activityReply,editorPrompt,studioToolPrompt,parseStudioToolIntent,parseModelToolCommand,formatToolConversationReply};

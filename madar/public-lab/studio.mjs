@@ -1,8 +1,10 @@
 import schema from "../studio-schema.cjs";
 import studioKit from "../lesson-studio.cjs";
 import agentTools from "../agent-tools.cjs";
+import conversationKit from "../conversation.cjs";
 const {studio,aiMessages,decodeProposal,requireValue,field}=studioKit;
 const {listToolsForRole,dispatchTool}=agentTools;
+const {parseStudioToolIntent,formatToolConversationReply}=conversationKit;
 
 async function digest(key) {
   const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(key));
@@ -76,6 +78,21 @@ export class LessonStudio {
       };
       if (b.action === "list-tools") return json({role:actor.role,tools:listToolsForRole(actor.role)});
       if (b.action === "call-tool") return json(await dispatchTool(db,actor,b.tool,b.args,callAI));
+      if (b.action === "conversation-tool") {
+        const cmd = parseStudioToolIntent(b.text,actor.role,b.studioContext);
+        if (!cmd) return json({matched:false});
+        try {
+          const data = await dispatchTool(db,actor,cmd.tool,cmd.args,callAI);
+          return json({matched:true,source:"agent-tool",reply:{text:formatToolConversationReply(cmd.tool,data)},toolResult:{tool:cmd.tool,ok:true,data}});
+        } catch (err) {
+          return json({
+            matched:true,
+            source:"agent-tool",
+            reply:{text:err.details?.message || "برای اجرای این درخواست، زمینهٔ کلاس یا درس را دقیق‌تر مشخص کنید."},
+            toolResult:{tool:cmd.tool,ok:false,status:err.status || 400,error:err.message,...(err.details || {})}
+          });
+        }
+      }
       const result=await studio(db,actor,b,callAI);
       return json(result);
     } catch(e) {return json({error:e.status ? e.message : "studio-unavailable",...(e.details || {})},e.status || 503);}

@@ -56,6 +56,18 @@ export default {
     if (tutor.contactInfo(text)) return json({error:"personal-info"},422);
     if (tutor.needsAdult(text)) return json({source:"adult-support",reply:tutor.adult});
 
+    if (request.headers.get("Authorization") && env.STUDIO) {
+      const probe = await hostedStudio(request,env,{action:"conversation-tool",text,studioContext:body.studioContext},json);
+      if (probe.ok) {
+        const probed = await probe.clone().json();
+        if (probed.matched) {
+          const {matched, ...payload} = probed;
+          void matched;
+          return json(payload,200);
+        }
+      }
+    }
+
     try {
       const {success} = await env.CHAT_LIMIT.limit({key:"public-classroom"});
       if (!success) return json({error:"conversation-unavailable",retryIn:60},429);

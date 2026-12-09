@@ -129,5 +129,24 @@ test("public studio Durable Object runs prepare-pack and publish-pack and forwar
   const pReport = await (await callDO({action:"call-tool",tool:"get_progress_report",args:{}},member.parent)).json();
   assert.equal(pReport.results.length,1);
   assert.equal(pReport.summary.averageScore,20);
+
+  // بررسی مسیر /api/tutor/conversation روی Worker با توکن معلم (اجرای ابزار بدون مصرف سهمیهٔ AI)
+  let aiCalled = false;
+  const workerEnv = {
+    CHAT_LIMIT:{limit:async () => ({success:true})},
+    AI:{run:async () => { aiCalled = true; return {response:"نباید صدا زده شود"}; }},
+    STUDIO:{idFromName:() => "stub",get:() => ({fetch:(u,init) => doInstance.fetch(new Request(u,init))})}
+  };
+  const convRes = await worker.fetch(new Request("https://worker.example/api/tutor/conversation",{
+    method:"POST",
+    headers:{Origin:origin,"Content-Type":"application/json",Authorization:"Bearer " + teacherToken},
+    body:JSON.stringify({text:"برای همین درس، از سؤال‌های تأییدشده‌اش دو تمرین و یک تکلیف آماده کن."})
+  }),workerEnv);
+  assert.equal(convRes.status,200);
+  const convBody = await convRes.json();
+  assert.equal(convBody.source,"agent-tool");
+  assert.equal(convBody.toolResult.ok,true);
+  assert.equal(convBody.toolResult.data.deduplicated,true);
+  assert.equal(aiCalled,false);
   sqlite.close();
 });
