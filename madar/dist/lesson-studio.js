@@ -17,15 +17,43 @@
   async function act(run){
     if(busy)return;
     busy=true;root.inert=true;notice.textContent="";
-    try{await run();}catch(e){notice.textContent=errors[e.message] || "عملیات کامل نشد. اتصال را بررسی کن و دوباره تلاش کن.";}
+    try{await run();}catch(e){notice.textContent=errorText(e);}
     finally{root.inert=false;busy=false;}
   }
-  async function api(data){
+  function errorText(e){
+    const detail=e.details?.details||e.details||{};
+    const shortage=detail.shortage||detail.shortfall;
+    if(e.message==="insufficient-questions" && shortage){
+      if(typeof shortage!=="object")return "کمبود سؤال: "+shortage;
+      return "کمبود سؤال: تمرین "+(shortage.practice||0)+"، تکلیف "+(shortage.homework||0)+"، مشترک "+(shortage.shared||0);
+    }
+    if(e.status===401)return "برای ادامه وارد حساب شو یا کلید ورود را بررسی کن.";
+    if(e.status===403)return "این ابزار برای نقش یا کلاس فعلی در دسترس نیست.";
+    return errors[e.message]||({"already-closed":"این سؤال بسته شده است.","personal-info":"لطفاً شماره تلفن، ایمیل یا لینک شخصی را در پیام ننویس.","ambiguous-context":"کلاس یا درس موردنظر را انتخاب کن."})[e.message]||detail.message||"عملیات کامل نشد. دوباره تلاش کن.";
+  }
+  async function api(data,target=url,method="POST"){
+
     const headers={"Content-Type":"application/json"};
     if(remote && secret && !invite)headers.Authorization="Bearer "+secret;
-    const r=await fetch(url,{method:"POST",headers,credentials:remote?"omit":"same-origin",redirect:"error",cache:"no-store",
-      body:JSON.stringify({...data,...(invite?{invite}:{})})});
-    const v=await r.json();if(!r.ok)throw Error(v.error);return v;
+    const r=await fetch(target,{method,headers,credentials:remote?"omit":"same-origin",redirect:"error",cache:"no-store",
+      body:method==="GET"?undefined:JSON.stringify({...data,...(invite?{invite}:{})})});
+    const v=await r.json();if(!r.ok)throw Object.assign(Error(v.error),{status:r.status,details:v});return v;
+  }
+  const publicTools=remote?url.replace(/\/api\/studio$/,"/api/public-studio"):null;
+  let toolRoute=publicTools,allowed=new Set();
+  async function discover(){
+    allowed=new Set();
+    try{
+      let result;
+      if(remote){
+        try{result=await api({action:"list-tools"},toolRoute);}
+        catch(e){if(e.status!==404)throw e;toolRoute=url;result=await api({action:"list-tools"},toolRoute);}
+      }else result=await api(null,"/api/school/agent-tools","GET");
+      allowed=new Set(result.tools.map(t=>t.name));
+    }catch(e){if(e.status!==404)notice.textContent=errorText(e);}
+  }
+  function tool(name,args={}){
+    return remote?api({action:"call-tool",tool:name,args},toolRoute):api({tool:name,args},"/api/school/agent-tools");
   }
   function field(parent,title,value="",multiline=false,max=120){
     const label=el("label",title),n=el(multiline?"textarea":"input");
@@ -33,7 +61,7 @@
   }
   function section(title){const s=el("section");s.append(el("h2",title));return s;}
   function allowChange(){return !dirty || confirm("تغییرهای ذخیره‌نشده کنار گذاشته شوند؟");}
-  async function load(){state=await api({action:"list"});dirty=false;render();}
+  async function load(){state=await api({action:"list"});if(state.role!=="student"||state.tracked)await discover();else allowed.clear();dirty=false;render();}
   function start(){
     root.replaceChildren();
     if(!remote || invite || member){
@@ -91,15 +119,137 @@
     for(const q of data.questions){const li=el("li",teacher?q.prompt:q);if(teacher)li.append(el("strong"," · "+placements[q.mode]),el("p","پاسخ مرجع · "+q.answer));list.append(li);}
     parent.append(list);
   }
+  function menu(parent,label,entries){
+    const wrap=el("label",label),select=el("select");
+    for(const [value,text] of entries){const option=el("option",text);option.value=value;select.append(option);}
+    wrap.append(select);parent.append(wrap);return select;
+  }
+  function lines(parent,values,empty){
+    const list=el("ul");for(const value of values)list.append(el("li",value));
+    parent.append(values.length?list:el("p",empty));
+  }
+  function journal(parent,title){
+    const card=section(title);
+    card.append(button("نمایش دفترچه",async()=>{
+      const data=await tool("get_pedagogical_journal");
+      output.replaceChildren();
+      const kinds={praise:"تشویق", "family-tip":"توصیهٔ خانه","habit-goal":"هدف مطالعه و وقفه"};
+      lines(output,data.notes.map(n=>[kinds[n.kind],n.message].filter(Boolean).join(" · ")),"هنوز یادداشتی ثبت نشده است.");
+      if(state.role==="teacher"){
+        output.append(el("h3","ارجاع‌های باز"));
+        lines(output,(data.openEscalations||[]).map(e=>[e.category,e.learner,e.classId].join(" · ")),"ارجاع بازی وجود ندارد.");
+      }
+    }));
+    const output=el("div");output.setAttribute("aria-live","polite");card.append(output);parent.append(card);
+  }
+  function studentTools(){
+    if(allowed.has("plan_spaced_review")){
+      const card=section("برنامهٔ مرور امروز"),out=el("div");
+      out.setAttribute("aria-live","polite");
+      card.append(button("دیدن برنامهٔ مرور",async()=>{
+        const v=await tool("plan_spaced_review");out.replaceChildren();
+        if(v.returningAfterAbsence)out.append(el("p","خوش برگشتی! با یک مرور کوتاه شروع کن."));
+        out.append(el("p",v.summary));lines(out,v.queue.slice(0,3).map(q=>q.title+" · "+q.prompt),"فعلاً سؤالی برای مرور نیست.");
+      }),out);root.append(card);
+    }
+    if(allowed.has("set_learning_habit_or_break")){
+      const card=section("وقفه و عادت مطالعه"),out=el("p");
+      const mood=menu(card,"الان چه حسی داری؟",[["tired","خسته‌ام"],["frustrated","کلافه‌ام"],["calm","آرامم"],["curious","کنجکاوم"]]);
+      const habit=field(card,"هدف مطالعه (اختیاری)","",false,240);
+      out.setAttribute("role","status");card.append(button("خسته‌ام / وقفهٔ کوتاه",async()=>{
+        const v=await tool("set_learning_habit_or_break",{mood:mood.value,...(habit.value.trim()?{habit:habit.value.trim()}:{})});
+        out.textContent=v.supportiveMessage+(v.gradePenalty===false?" این انتخاب هیچ اثری روی نمره ندارد.":"");
+      }),out);root.append(card);
+    }
+    if(allowed.has("get_pedagogical_journal"))journal(root,"تشویق‌ها و هدف‌های مطالعه");
+  }
+  function teacherTools(){
+    const card=section("ابزارهای آموزشی استاد رضایی");
+    const classroom=menu(card,"کلاس",[["","انتخاب خودکار"],...state.classes.map(c=>[c.id,c.name])]);
+    const out=el("div");out.setAttribute("aria-live","polite");
+    const scope=()=>classroom.value?{classId:classroom.value}:{};
+    const counts=el("div");
+    function count(label,value){const n=field(counts,label,value,false,2);n.type="number";n.min="0";n.max="20";return n;}
+    const exercises=count("تعداد تمرین","2"),homework=count("تعداد تکلیف","1");
+    const packView=el("div");packView.setAttribute("aria-live","polite");
+    function pack(data){
+      packView.replaceChildren(el("h3","پیش‌نویس بسته · "+data.title),el("p","نسخهٔ درس "+data.release+" · "+data.packId));
+      for(const [key,title] of [["practice","تمرین‌ها"],["homework","تکلیف‌ها"]]){
+        packView.append(el("h4",title));lines(packView,data[key].map(q=>q.prompt),"سؤالی در این بخش نیست.");
+      }
+      if(data.status==="published"){packView.append(el("p","این بسته منتشر شده است."));return;}
+      packView.append(button("انتشار برای کلاس",async()=>{
+        const v=await tool("publish_lesson_pack",{packId:data.packId,approved:true,...(data.signature?{signature:data.signature}:{})});
+        pack(v);notice.textContent="بسته برای کلاس منتشر شد.";
+      },true));
+    }
+    async function resolvePack(run,args){
+      packView.replaceChildren();
+      try{pack(await run(args));}
+      catch(e){
+        const d=e.details?.details||e.details||{};
+        if(!["ambiguous-context","ambiguous-class","ambiguous-lesson"].includes(e.message))throw e;
+        const candidates=d.candidates||d.lessons||d.classes||[];
+        if(!candidates.length)throw e;
+        const chooseClass=d.missing==="classId"||e.message==="ambiguous-class"||candidates.every(c=>!c.release&&!c.lesson);
+        const select=menu(packView,chooseClass?"کلاس مقصد":"درس منتشرشده",candidates.map((c,i)=>[i,c.name||c.title||String(c.classId||c.release)]));
+        packView.append(button("ادامه با انتخاب",()=>{
+          const c=candidates[Number(select.value)];
+          return resolvePack(run,{...args,...(c.classId||chooseClass?{classId:c.classId||c.id}:{}),...(chooseClass?{}:c.release?{release:Number(c.release)}:{lesson:c.lesson||c.id})});
+        }));
+      }
+    }
+    if(allowed.has("prepare_lesson_pack")){
+      card.append(counts,button("آماده‌سازی بسته",()=>resolvePack(args=>tool("prepare_lesson_pack",args),{...scope(),practiceCount:exercises.valueAsNumber,homeworkCount:homework.valueAsNumber})));
+      const command=field(card,"فرمان به استاد رضایی","",true,480);
+      card.append(button("ارسال فرمان",()=>resolvePack(async args=>{
+        const target=remote?new URL("/api/tutor/conversation",url).href:"/api/tutor/conversation";
+        const v=await api({text:command.value,history:[],studioContext:args},target);
+        out.textContent=v.reply?.text||"";
+        const r=v.toolResult;
+        if(r?.ok && r.tool==="prepare_lesson_pack")return r.data;
+        if(r && !r.ok)throw Object.assign(Error(r.error),{status:r.status,details:r});
+        throw Object.assign(Error("unmatched-command"),{details:{message:"برای آماده‌سازی بسته، تعداد تمرین و تکلیف را در فرمان مشخص کن."}});
+      },scope())),packView);
+    }
+    if(allowed.has("diagnose_class_misconceptions"))card.append(button("تحلیل بدفهمی کلاس",async()=>{
+      const v=await tool("diagnose_class_misconceptions",scope());out.replaceChildren(el("p",v.remedialPlan),el("p","ارجاع‌های باز: "+v.openEscalationsCount),el("h3","سخت‌ترین سؤال‌ها"));
+      lines(out,v.hardestQuestions.map(q=>q.prompt+" · نرخ دشواری "+Math.round(100*q.struggleRate)+"٪ · "+q.scaffoldCount+" درخواست سرنخ"),"هنوز داده‌ای ثبت نشده است.");
+      out.append(el("h3","دانش‌آموزان نیازمند توجه"));lines(out,v.studentsNeedingAttention.map(x=>x.name+" · شناسه: "+x.learner+" · بیشترین تلاش: "+x.maxAttempts),"موردی ثبت نشده است.");
+    }));
+    card.append(out);
+    if(allowed.has("record_pedagogical_praise")||allowed.has("share_family_guidance")){
+      const note=section("ثبت بازخورد تربیتی");
+      const learner=field(note,"شناسهٔ دانش‌آموز","",false,64);
+      note.append(el("small","شناسه را از تحلیل کلاس یا فهرست پاسخ‌ها بردار. کلاس را در بالای صفحه انتخاب کن."));
+      const target=()=>({classId:classroom.value||String(state.classes.length===1?state.classes[0].id:""),learner:learner.value.trim()});
+      if(allowed.has("record_pedagogical_praise")){
+        const trait=menu(note,"ویژگی",[["persistence","پشتکار"],["curiosity","کنجکاوی"],["accuracy","دقت"],["help-seeking","کمک‌خواهی"],["growth","رشد"]]);
+        const message=field(note,"متن تشویق","",true,350),label=el("label","نمایش به والد"),visible=el("input");
+        visible.type="checkbox";visible.checked=true;label.prepend(visible);
+        note.append(label,button("ثبت تشویق",async()=>{await tool("record_pedagogical_praise",{...target(),trait:trait.value,message:message.value,visibleToParent:visible.checked});message.value="";notice.textContent="تشویق ثبت شد.";}));
+      }
+      if(allowed.has("share_family_guidance")){
+        note.append(el("h3","توصیه برای خانه"),el("p","این توصیه برای والد نمایش داده می‌شود و دانش‌آموز آن را نمی‌بیند."));
+        const topic=field(note,"موضوع","",false,120),activity=field(note,"فعالیت پیشنهادی","",true,350);
+        note.append(button("ثبت توصیهٔ خانگی",async()=>{await tool("share_family_guidance",{...target(),topic:topic.value,activity:activity.value});topic.value="";activity.value="";notice.textContent="توصیه ثبت شد.";}));
+      }
+      card.append(note);
+    }
+    root.append(card);
+    if(allowed.has("get_pedagogical_journal"))journal(root,"دفترچهٔ تربیتی کلاس");
+  }
   function students(){
     root.replaceChildren(el("h2","درس‌های منتشرشده"));
     if(!state.lessons.length)root.append(el("p","هنوز درسی برای این کلاس منتشر نشده است."));
-    for(const l of state.lessons){const a=el("article");a.append(el("small",state.classes.find(c=>String(c.id)===l.classId)?.name));a.append(el("h3",l.title),el("p",l.goal),el("small",new Date(l.approvedAt).toLocaleString("fa-IR")));
+    if(state.tracked)studentTools();
+    const entries=[...(state.packs||[]).map(pack=>({...pack,goal:pack.lessonTitle,questions:[...pack.practice,...pack.homework].map(q=>q.prompt),approvedAt:pack.approvedAt})),...state.lessons];
+    for(const l of entries){const a=el("article");a.append(el("small",state.classes.find(c=>String(c.id)===l.classId)?.name));a.append(el("h3",l.title),el("p",l.goal),el("small",new Date(l.approvedAt).toLocaleString("fa-IR")));
       if(state.tracked)a.append(button("شروع یا ادامهٔ درس با استاد رضایی",async()=>{
-        const lesson=await api({action:"teach",release:l.release});
+        const lesson=await api({action:"teach",release:l.release,...(l.packId?{packId:l.packId}:{})});
         function show(){
           a.replaceChildren(el("h3",l.title),el("p",lesson.text));
-          const source=el("details");source.append(el("summary","متن تأییدشدهٔ معلم"),el("p",l.body));a.append(source);
+          if(l.body){const source=el("details");source.append(el("summary","متن تأییدشدهٔ معلم"),el("p",l.body));a.append(source);}
           for(const mode of ["practice","homework"]){
             const tasks=lesson.tasks.filter(t=>t.mode===mode),done=lesson.answers.filter(t=>t.mode===mode);
             if(!tasks.length)continue;
@@ -113,9 +263,19 @@
                   if(ans.revision || !["incorrect","partial"].includes(ans.verdict))return;
                   box.append(el("p","راهنمای استاد رضایی را بخوان و دوباره امتحان کن."));
                 }
+                if(allowed.has("scaffold_student_step")){
+                  let rung=0;const hint=el("p");hint.setAttribute("role","status");
+                  const guide=button("راهنمایی مرحله‌به‌مرحله",async()=>{
+                    try{
+                      const v=await tool("scaffold_student_step",{release:l.release,mode,idx:t.idx,rung:rung+1,...(l.packId?{packId:l.packId}:{})});
+                      rung=v.rung;hint.textContent="پلهٔ "+rung+" از ۳ · "+v.hint;guide.disabled=rung>=3;
+                    }catch(e){if(e.message==="already-closed"){guide.disabled=true;hint.textContent=errorText(e);}else throw e;}
+                  });
+                  box.append(guide,hint);
+                }
                 const input=field(box,ans?"پاسخ تازه":t.prompt,"",true,1200);
                 box.append(button(ans?"ثبت تلاش دوباره":"ثبت پاسخ",async()=>{
-                  const result=await api({action:"answer",release:l.release,idx:t.idx,mode,answer:input.value,...(ans?{afterAttempt:ans.attempt}:{})});
+                  const result=await api({action:"answer",release:l.release,...(l.packId?{packId:l.packId}:{}),idx:t.idx,mode,answer:input.value,...(ans?{afterAttempt:ans.attempt}:{})});
                   lesson.answers=result.answers;
                   draw(result.answers.find(row=>row.idx===t.idx && row.mode===mode));
                   heading.textContent=(mode==="practice"?"تمرین":"تکلیف")+" · "+result.answers.filter(row=>row.mode===mode).length+" از "+tasks.length+" پاسخ ثبت شده";
@@ -136,7 +296,7 @@
     const s=section("نتایج تمرین و تکلیف");
     if(!rows.length)s.append(el("p","هنوز پاسخی ثبت نشده است."));
     for(const row of rows){
-      const a=el("article");a.append(el("h3",row.name+" · "+row.title),el("small",(row.mode==="practice"?"تمرین":"تکلیف")+" · "+new Date(row.answered_at).toLocaleString("fa-IR")),el("p",row.prompt),el("p","پاسخ دانش‌آموز · "+row.answer),el("strong",gradeText(row)),el("p",row.feedback));s.append(a);
+      const a=el("article");if(state.role==="teacher")a.append(el("small","شناسهٔ دانش‌آموز: "+row.learner));a.append(el("h3",row.name+" · "+row.title),el("small",(row.mode==="practice"?"تمرین":"تکلیف")+" · "+new Date(row.answered_at).toLocaleString("fa-IR")),el("p",row.prompt),el("p","پاسخ دانش‌آموز · "+row.answer),el("strong",gradeText(row)),el("p",row.feedback));s.append(a);
       const firstScore={correct:20,partial:10,incorrect:0}[row.first_verdict];
       a.append(el("p","پاسخ اول · "+row.first_answer+" · "+labels[row.first_verdict]),el("p","تعداد تلاش‌ها · "+row.attempt.toLocaleString("fa-IR")));
       if(row.attempt>1 && firstScore!=null && row.score!=null){
@@ -157,7 +317,14 @@
     s.append(button("به‌روزرسانی نتایج",async()=>{s.replaceWith(reports(await api({action:"report"})));}));return s;
   }
   function render(){
-    if(state.role==="parent"){root.replaceChildren(reports(state.results));return;}
+    if(state.role==="parent"){
+      const result=el("div");root.replaceChildren(result);result.append(reports(state.results||[]));
+      if(allowed.has("get_progress_report"))root.prepend(button("دریافت گزارش پیشرفت فرزند",async()=>{
+        const v=await tool("get_progress_report");result.replaceChildren(reports(v.results));
+      }));
+      if(allowed.has("get_pedagogical_journal"))journal(root,"توصیه‌های معلم برای خانه و تشویق‌ها");
+      return;
+    }
     if(state.role==="student"){students();return;}
     root.replaceChildren();
     const nav=el("nav");
@@ -165,6 +332,8 @@
       const b=button(title,()=>{if(allowChange()){tab=k;selected=null;dirty=false;render();}});b.setAttribute("aria-pressed",String(tab===k));nav.append(b);
     }
     nav.append(button("نتایج دانش‌آموزان",async()=>{if(allowChange()){const rows=await api({action:"report"});dirty=false;root.replaceChildren(reports(rows),button("بازگشت به ادیتور",render));}}));root.append(nav);
+    if(allowed.size)nav.append(button("ابزارهای آموزشی",()=>{if(allowChange()){tab="tools";selected=null;dirty=false;render();}}));
+    if(tab==="tools"){teacherTools();return;}
     if(tab==="access"){root.append(access());return;}
     const isLesson=tab==="lesson",library=section(isLesson?"درس‌های من":"سؤال‌های من"),row=el("div");row.className="actions";
     row.append(button(isLesson?"درس جدید":"سؤال جدید",()=>{if(allowChange()){selected=null;dirty=false;render();}}));
