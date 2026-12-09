@@ -1,0 +1,66 @@
+:root{
+  --pink-orchid: #fdc5f5ff;
+  --plum: #f7aef8ff;
+  --bright-lavender: #b388ebff;
+  --wisteria-blue: #8093f1ff;
+  --sky-blue-light: #72ddf7ff;
+  --wisteria-blue-shade-80: color-mix(in srgb,var(--wisteria-blue),black 80%);
+  --sky-blue-light-shade-50: color-mix(in srgb,var(--sky-blue-light),black 50%);
+  --wisteria-blue-shade-70: color-mix(in srgb,var(--wisteria-blue),black 70%);
+  --sky-blue-light-tint-60: color-mix(in srgb,var(--sky-blue-light),white 60%);
+  --sky-blue-light-tint-90: color-mix(in srgb,var(--sky-blue-light),white 90%);
+  --wisteria-blue-shade-60: color-mix(in srgb,var(--wisteria-blue),black 60%);
+  --sky-blue-light-tint-30: color-mix(in srgb,var(--sky-blue-light),white 30%);
+  --sky-blue-light-tint-80: color-mix(in srgb,var(--sky-blue-light),white 80%);
+  --sky-blue-light-tint-40: color-mix(in srgb,var(--sky-blue-light),white 40%);
+  --sky-blue-light-shade-10: color-mix(in srgb,var(--sky-blue-light),black 10%);
+  --wisteria-blue-tint-100: color-mix(in srgb,var(--wisteria-blue),white 100%);
+  --sky-blue-light-shade-40: color-mix(in srgb,var(--sky-blue-light),black 40%);
+  --pink-orchid-shade-10: color-mix(in srgb,var(--pink-orchid),black 10%);
+  --bright-lavender-tint-80: color-mix(in srgb,var(--bright-lavender),white 80%);
+  --bright-lavender-tint-60: color-mix(in srgb,var(--bright-lavender),white 60%);
+  --bright-lavender-shade-50: color-mix(in srgb,var(--bright-lavender),black 50%);
+  --bright-lavender-tint-70: color-mix(in srgb,var(--bright-lavender),white 70%);
+  --bright-lavender-tint-30: color-mix(in srgb,var(--bright-lavender),white 30%);
+  --bright-lavender-tint-40: color-mix(in srgb,var(--bright-lavender),white 40%);
+  --bright-lavender-tint-100: color-mix(in srgb,var(--bright-lavender),white 100%);
+  --pink-orchid-tint-30: color-mix(in srgb,var(--pink-orchid),white 30%);
+  --bright-lavender-shade-40: color-mix(in srgb,var(--bright-lavender),black 40%);
+  --sky-blue-light-tint-50: color-mix(in srgb,var(--sky-blue-light),white 50%);
+  --pink-orchid-tint-70: color-mix(in srgb,var(--pink-orchid),white 70%);
+  --bright-lavender-shade-30: color-mix(in srgb,var(--bright-lavender),black 30%);
+  --pink-orchid-shade-20: color-mix(in srgb,var(--pink-orchid),black 20%);
+  --wisteria-blue-shade-50: color-mix(in srgb,var(--wisteria-blue),black 50%);
+  --pink-orchid-tint-80: color-mix(in srgb,var(--pink-orchid),white 80%);
+  --pink-orchid-shade-40: color-mix(in srgb,var(--pink-orchid),black 40%);
+  --pink-orchid-shade-30: color-mix(in srgb,var(--pink-orchid),black 30%);
+  --pink-orchid-shade-50: color-mix(in srgb,var(--pink-orchid),black 50%);
+  --pink-orchid-shade-60: color-mix(in srgb,var(--pink-orchid),black 60%);
+  --sky-blue-light-tint-10: color-mix(in srgb,var(--sky-blue-light),white 10%);
+  --sky-blue-light-tint-70: color-mix(in srgb,var(--sky-blue-light),white 70%);
+  --sky-blue-light-tint-20: color-mix(in srgb,var(--sky-blue-light),white 20%);
+  --sky-blue-light-shade-30: color-mix(in srgb,var(--sky-blue-light),black 30%);
+  --plum-tint-40: color-mix(in srgb,var(--plum),white 40%);
+  --wisteria-blue-tint-40: color-mix(in srgb,var(--wisteria-blue),white 40%);
+  --wisteria-blue-tint-80: color-mix(in srgb,var(--wisteria-blue),white 80%);
+  --plum-tint-60: color-mix(in srgb,var(--plum),white 60%);
+  --wisteria-blue-tint-90: color-mix(in srgb,var(--wisteria-blue),white 90%);
+  --bright-lavender-shade-20: color-mix(in srgb,var(--bright-lavender),black 20%);
+  --bright-lavender-tint-90: color-mix(in srgb,var(--bright-lavender),white 90%);
+  --pink-orchid-tint-40: color-mix(in srgb,var(--pink-orchid),white 40%);
+  --wisteria-blue-shade-100: color-mix(in srgb,var(--wisteria-blue),black 100%);
+  --bright-lavender-tint-10: color-mix(in srgb,var(--bright-lavender),white 10%);
+  --bright-lavender-shade-10: color-mix(in srgb,var(--bright-lavender),black 10%);
+  --pink-orchid-tint-10: color-mix(in srgb,var(--pink-orchid),white 10%);
+  --bright-lavender-tint-20: color-mix(in srgb,var(--bright-lavender),white 20%);
+  --bright-lavender-tint-50: color-mix(in srgb,var(--bright-lavender),white 50%);
+  --plum-shade-60: color-mix(in srgb,var(--plum),black 60%);
+  --wisteria-blue-shade-30: color-mix(in srgb,var(--wisteria-blue),black 30%);
+  --wisteria-blue-shade-90: color-mix(in srgb,var(--wisteria-blue),black 90%);
+}
+::selection{background:var(--plum);color:var(--wisteria-blue-shade-80)}
+:focus-visible{outline:3px solid var(--wisteria-blue);outline-offset:3px}
+
+body{accent-color:var(--bright-lavender)}
+body:has(.campus-head),body.student-space{background:radial-gradient(ellipse at 8% 12%,color-mix(in srgb,var(--sky-blue-light) 65%,transparent),transparent 53%),linear-gradient(125deg,var(--pink-orchid),var(--plum) 55%,var(--wisteria-blue))}
+.campus-head .school,.hero .start,.student-space .glass-action.bright{background:linear-gradient(120deg,var(--sky-blue-light),var(--bright-lavender));color:var(--wisteria-blue-shade-80)}

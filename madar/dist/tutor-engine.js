@@ -3,7 +3,7 @@ const tutorEngine = (() => {
   const fa = value => String(value).replace(/\d/g,d => "۰۱۲۳۴۵۶۷۸۹"[d]);
   const modes = ["diagnosis", "lesson", "practice", "assessment", "homework", "done"];
   const labels = {
-    diagnosis:"سنجش آغازین", lesson:"آموزش", practice:"تمرین با ژلی",
+    diagnosis:"سنجش آغازین", lesson:"آموزش", practice:"تمرین با استاد رضایی",
     assessment:"سنجش پایانی", homework:"تکلیف", done:"جمع‌بندی"
   };
   const skills = [

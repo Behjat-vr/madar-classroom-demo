@@ -19,7 +19,7 @@
     return node;
   }
 
-  const talk = button("گفت‌وگو با آقای رضایی");
+  const talk = button("گفت‌وگو با استاد رضایی");
   const train = button("تمرین و سنجش");
   const switcher = element("div");
   switcher.className = "talk-modes";
@@ -48,12 +48,12 @@
   status.setAttribute("role","status");
   const note = element("small","پیام و شش رفت‌وبرگشت اخیر برای مدل فرستاده می‌شود. نام، شماره و نشانی را ننویس.");
   form.append(label,field,send,status,note);
-  const name="آقای رضایی";
+  const name="استاد رضایی";
   function avatar(){const face=element("img");face.src="assets/rezai-avatar.svg";face.alt="";face.className="rez-avatar";face.setAttribute("aria-hidden","true");return face;}
   const header=element("div");header.className="rez-header";
-  const identity=button("");identity.className="rez-profile-button";identity.setAttribute("aria-label","نمایش پروفایل آقای رضایی");
+  const identity=button("");identity.className="rez-profile-button";identity.setAttribute("aria-label","نمایش پروفایل استاد رضایی");
   const title=element("span");title.append(element("b",name),element("small","معلم خصوصی هوش مصنوعی"));identity.append(avatar(),title);
-  const dial=button("☎");dial.setAttribute("aria-label","تماس صوتی با آقای رضایی");dial.className="rez-phone";
+  const dial=button("☎");dial.setAttribute("aria-label","تماس صوتی با استاد رضایی");dial.className="rez-phone";
   header.append(identity,dial);
   const profile=element("dialog"),call=element("dialog");
   for(const d of [profile,call]){d.className="rez-dialog";section.append(d);}
@@ -100,7 +100,7 @@
   };
   addEventListener("pagehide",()=>{if(call.open)call.close();endVoice();});
   card.append(header,boardNote,log,form);
-  section.append(element("h2","با آقای رضایی حرف بزن"),switcher,card);
+  section.append(element("h2","با استاد رضایی حرف بزن"),switcher,card);
 
   let history = [];
   let active = null;
@@ -182,9 +182,9 @@
   });
   talk.onclick = () => mode(true);
   train.onclick = () => mode(false);
-  message("assistant","سلام 👋 من آقای رضایی، معلم هوش مصنوعی‌ات هستم. دوست داری روی کدوم قسمت از کسرها با هم کار کنیم؟ می‌تونی سؤالت رو بپرسی یا ازم تمرین و تکلیف بخوای.");
+  message("assistant","سلام 👋 من استاد رضایی، معلم هوش مصنوعی‌ات هستم. دوست داری روی کدوم قسمت از کسرها با هم کار کنیم؟ می‌تونی سؤالت رو بپرسی یا ازم تمرین و تکلیف بخوای.");
   mode(!isStatic);
-  if (isStatic) status.textContent = "این دمو تمرین و سنجش دارد. برای صحبت با آقای رضایی نسخهٔ سروری مدرسه را باز کن.";
+  if (isStatic) status.textContent = "این دمو تمرین و سنجش دارد. برای صحبت با استاد رضایی نسخهٔ سروری مدرسه را باز کن.";
   controls();
 
   async function submit(text,canRetry = true) {
@@ -210,7 +210,7 @@
     controls();
     const row = message("user",text);
     let delivered = false;
-    status.textContent = "آقای رضایی دارد به حرفت فکر می‌کند…";
+    status.textContent = "استاد رضایی دارد به حرفت فکر می‌کند…";
     try {
       const body = {text,history,activities:true,editor:{...work.settings(),board:!!document.getElementById("lab-skill")}};
       if (board) body.practice = {skill:board.skill,round:board.round,phase:board.phase};
@@ -235,7 +235,7 @@
           countdown();
         } else {
           const errors = {
-            "daily-quota":"سهمیهٔ رایگان گفت‌وگوی امروز تمام شد. تمرین و سنجش در دسترس است و فردا می‌توانی دوباره با آقای رضایی حرف بزنی.",
+            "daily-quota":"سهمیهٔ رایگان گفت‌وگوی امروز تمام شد. تمرین و سنجش در دسترس است و فردا می‌توانی دوباره با استاد رضایی حرف بزنی.",
             "personal-info":"اطلاعات تماس را بردار و دوباره بفرست.",
             "independent-assessment":"سنجش مستقل کارگاه جمع کسرها هنوز باز است. پس از پایان آن می‌توانی پیامت را بفرستی.",
             "offline":"اتصال مدل در پنل مدیر مدرسه به تنظیم نیاز دارد. پیامت در کادر مانده است."

@@ -132,7 +132,7 @@
     return group(box("ارتباط تازه",add),box("دسترسی‌های والدین",list));
   }
   function agent() {
-    const view=box("درگاه ژلی",node("p","کلید را همین‌جا وارد کنید. مدار اتصال را می‌سنجد و فقط پس از پاسخ موفق، کلید را روی همین دستگاه ذخیره می‌کند."));
+    const view=box("درگاه استاد رضایی",node("p","کلید را همین‌جا وارد کنید. مدار اتصال را می‌سنجد و فقط پس از پاسخ موفق، کلید را روی همین دستگاه ذخیره می‌کند."));
     const result=node("p",agentStatus || "تست اتصال با یک پیام نمونه، بدون اطلاعات دانش‌آموز انجام می‌شود.");
     const check=async body=>{
       const data=await request("agent",body);
@@ -196,7 +196,7 @@
     return record(t,section);
   }
   const views={
-    admin:[["people","حساب‌ها",adminPeople],["classes","کلاس‌ها",adminClasses],["family","خانواده‌ها",families],["agent","اتصال ژلی",agent]],
+    admin:[["people","حساب‌ها",adminPeople],["classes","کلاس‌ها",adminClasses],["family","خانواده‌ها",families],["agent","اتصال استاد رضایی",agent]],
     teacher:[["publish","تکلیف و کلاس",teacherPublish],["results","تحویل‌ها",()=>recordList("وضعیت تکلیف‌ها",state.tasks,teacherRecord)]],
     parent:[["progress","گزارش فرزند",()=>{
       const grid=node("div",null,"school-stack");
@@ -215,7 +215,7 @@
   let draft=null;
   function greeting() {
     const profile=state.intake;
-    const card=box("گفت‌وگو با ژلی");
+    const card=box("گفت‌وگو با استاد رضایی");
     const home=()=>{selected=views[state.user.role][0][0];render();};
     if (!draft && !profile.answers.length) draft={answers:[],step:0,reply:"",revision:profile.revision};
     if (!draft || draft.step===profile.fields.length) {
@@ -234,7 +234,7 @@
       return card;
     }
     const turn=draft.step;
-    card.append(node("p",profile.online ? "پاسخ این گفت‌وگو برای ژلی به سرویس مدل فرستاده می‌شود. فقط دربارهٔ آموزش بنویس." : "ژلی در حالت محلی است. برای شروع، دو سؤال دربارهٔ یادگیری دارم."));
+    card.append(node("p",profile.online ? "پاسخ این گفت‌وگو برای استاد رضایی به سرویس مدل فرستاده می‌شود. فقط دربارهٔ آموزش بنویس." : "استاد رضایی در حالت محلی است. برای شروع، دو سؤال دربارهٔ یادگیری دارم."));
     if(draft.reply)card.append(node("p",draft.reply,"intake-reply"));
     card.append(node("h3","سؤال "+number(turn+1)+" از "+number(profile.fields.length)));
     const conversation=form([field("text",profile.fields[turn],"textarea")],"ارسال پاسخ",async v=>{
@@ -269,9 +269,9 @@
     const user=state.user;
     el("school-title").textContent="پنل "+roles[user.role];
     el("school-subtitle").textContent=user.name;
-    const options=[...views[user.role],["intake","گفت‌وگو با ژلی",greeting],["security","رمز و حساب",security]];
+    const options=[...views[user.role],["intake","گفت‌وگو با استاد رضایی",greeting],["security","رمز و حساب",security]];
     if (["teacher","student","parent"].includes(user.role)) options.push(["studio","درس‌های کلاس",()=>{
-      const link=node("a",user.role==="teacher"?"ساخت، بازبینی و انتشار درس":user.role==="parent"?"نتیجهٔ تمرین و تکلیف فرزندم":"یادگیری و تکلیف با ژلی");link.href="lesson-studio.html";
+      const link=node("a",user.role==="teacher"?"ساخت، بازبینی و انتشار درس":user.role==="parent"?"نتیجهٔ تمرین و تکلیف فرزندم":"یادگیری و تکلیف با استاد رضایی");link.href="lesson-studio.html";
       return box("درس‌های کلاس",link);
     }]);
     if(user.role!=="admin") options.push(["reference","کارگاه کسرها",()=>{

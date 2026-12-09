@@ -18,7 +18,7 @@
    const retention=el("sheet").value==="retention";
    const questions=retention?[{text:"نوار را به چهار قسمت مساوی تقسیم کن و سه‌چهارم را نشان بده. سپس جای آن را روی خط صفر تا یک علامت بزن.",key:"۳/۴ در سه قسمت از چهار قسمت مساوی و در سومین ربع خط."},{text:"دو نوار یک‌اندازه داریم. دو نهم و چهار نهم یک نوار روی هم چقدر می‌شود؟ علت را توضیح بده.",key:"شش نهم یا کسر هم‌ارز؛ اندازه‌ی هر قسمت ثابت می‌ماند."}]:pilotMath.form(Number(el("sheet").value));
    const h=document.createElement("h2");h.textContent=el("sheet").selectedOptions[0].textContent+" ریاضی سوم";
-   const intro=document.createElement("p");intro.textContent="کد: ................   تاریخ: ................   پاسخ‌ها را بدون کمک ژلی بنویس.";
+   const intro=document.createElement("p");intro.textContent="کد: ................   تاریخ: ................   پاسخ‌ها را بدون کمک استاد رضایی بنویس.";
    const list=document.createElement("ol");for(const q of questions){const li=document.createElement("li");li.textContent=q.text;if(q.parts){const bar=document.createElement("div");bar.className="sample-bar";for(let i=0;i<q.parts[1];i++){const cell=document.createElement("i");if(i<q.parts[0])cell.className="lit";bar.append(cell);}li.append(bar);}list.append(li);}
    el("paper").replaceChildren(h,intro,list);el("key").textContent=questions.map((q,i)=>fa(i+1)+") "+q.key).join("، ");
  }

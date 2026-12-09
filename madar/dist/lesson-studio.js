@@ -7,7 +7,7 @@
   const invite=new URLSearchParams(location.hash.slice(1)).get("class");
   let secret="",state,tab="lesson",selected=null,dirty=false,busy=false;
   try {if (!invite) secret=new URLSearchParams(location.hash.slice(1)).get("member")||sessionStorage.getItem(keyName)||"";} catch {}
-  const errors={"question-count":"تعداد تمرین و تکلیف را مشخص کن. هر درس حداکثر ۲۰ سؤال دارد.","placement-unclear":"شمارهٔ سؤال و جایگاه آن را روشن بنویس. سؤال‌ها در فهرست بالا شماره‌گذاری شده‌اند.",session:"برای ادامه وارد حساب مدرسه شو یا کلید ورود معلم را بررسی کن.",forbidden:"اجازهٔ این عملیات را نداری.",changed:"این نسخه تغییر کرده است. آخرین نسخه را بارگیری کن و دوباره مرور کن.",invalid:"مقدارها، طول نوشته‌ها و انتخاب سؤال‌ها را بررسی کن.","questions-needed":"دست‌کم یک سؤال از بانک انتخاب و درس را ذخیره کن.","generation-failed":"ژلی فعلاً پیش‌نویس نداد. نوشته‌هایت حفظ شده‌اند.","rate":"لطفاً کمی بعد دوباره تلاش کن."};
+  const errors={"question-count":"تعداد تمرین و تکلیف را مشخص کن. هر درس حداکثر ۲۰ سؤال دارد.","placement-unclear":"شمارهٔ سؤال و جایگاه آن را روشن بنویس. سؤال‌ها در فهرست بالا شماره‌گذاری شده‌اند.",session:"برای ادامه وارد حساب مدرسه شو یا کلید ورود معلم را بررسی کن.",forbidden:"اجازهٔ این عملیات را نداری.",changed:"این نسخه تغییر کرده است. آخرین نسخه را بارگیری کن و دوباره مرور کن.",invalid:"مقدارها، طول نوشته‌ها و انتخاب سؤال‌ها را بررسی کن.","questions-needed":"دست‌کم یک سؤال از بانک انتخاب و درس را ذخیره کن.","generation-failed":"استاد رضایی فعلاً پیش‌نویس نداد. نوشته‌هایت حفظ شده‌اند.","rate":"لطفاً کمی بعد دوباره تلاش کن."};
   function el(tag,text){const n=document.createElement(tag);if(text)n.textContent=text;return n;}
   function button(text,run,primary=false){
     const b=el("button",text);b.type="button";if(primary)b.className="primary";
@@ -77,7 +77,7 @@
     root.replaceChildren(el("h2","درس‌های منتشرشده"));
     if(!state.lessons.length)root.append(el("p","هنوز درسی برای این کلاس منتشر نشده است."));
     for(const l of state.lessons){const a=el("article");a.append(el("small",state.classes.find(c=>String(c.id)===l.classId)?.name));a.append(el("h3",l.title),el("p",l.goal),el("small",new Date(l.approvedAt).toLocaleString("fa-IR")));
-      if(state.tracked)a.append(button("شروع یا ادامهٔ درس با ژلی",async()=>{
+      if(state.tracked)a.append(button("شروع یا ادامهٔ درس با استاد رضایی",async()=>{
         const lesson=await api({action:"teach",release:l.release});
         function show(){
           a.replaceChildren(el("h3",l.title),el("p",lesson.text));
@@ -93,7 +93,7 @@
                 if(ans){
                   box.append(el("strong",t.prompt),el("p","پاسخ تو · "+ans.answer),el("p",resultText(ans)));
                   if(ans.revision || !["incorrect","partial"].includes(ans.verdict))return;
-                  box.append(el("p","راهنمای ژلی را بخوان و دوباره امتحان کن."));
+                  box.append(el("p","راهنمای استاد رضایی را بخوان و دوباره امتحان کن."));
                 }
                 const input=field(box,ans?"پاسخ تازه":t.prompt,"",true,1200);
                 box.append(button(ans?"ثبت تلاش دوباره":"ثبت پاسخ",async()=>{
@@ -178,21 +178,21 @@
         }});bank.append(l,placement);
       }
       s.append(bank);
-      const panel=el("details");panel.append(el("summary","تنظیم جایگاه سؤال‌ها با ژلی"));
+      const panel=el("details");panel.append(el("summary","تنظیم جایگاه سؤال‌ها با استاد رضایی"));
       const order=el("ol");panel.append(order);
       const chosen=()=>refs.filter(ref=>ref.c.checked);
       function showOrder(){order.replaceChildren(...chosen().map(ref=>el("li",ref.prompt)));}
       showOrder();bank.addEventListener("change",showOrder);
       const command=field(panel,"فرمان جایگاه سؤال‌ها","",true,600);
       command.placeholder="سؤال اول تمرین باشه، دومی تکلیف، سومی هر دو";
-      panel.append(button("اعمال فرمان ژلی در پیش‌نویس",async()=>{
+      panel.append(button("اعمال فرمان استاد رضایی در پیش‌نویس",async()=>{
         const selected=chosen();
         if(!selected.length){notice.textContent="ابتدا سؤال‌های این درس را انتخاب کن.";return;}
         const v=await api({action:"place-questions",instruction:command.value,questions:selected.map(ref=>ref.prompt)});
         for(const {position,mode} of v.edits)selected[position-1].select.value=mode;
         dirty=true;preview.replaceChildren();notice.textContent="جایگاه سؤال‌ها در فرم تنظیم شد. پیش‌نویس را ذخیره کن و پیش‌نمایش کلاس را ببین.";
       }));s.append(panel);
-      const creator=el("details");creator.append(el("summary","ساخت سؤال برای همین درس با ژلی"));
+      const creator=el("details");creator.append(el("summary","ساخت سؤال برای همین درس با استاد رضایی"));
       const request=field(creator,"فرمان ساخت سؤال","",true,600);
       request.placeholder="دو تا سؤال تمرینی و یه سؤال تکلیف برای همین درس بساز";
       creator.append(button("ساخت سؤال‌ها و پاسخ مرجع",async()=>{
@@ -200,7 +200,7 @@
         const result=await api({action:"generate-questions",instruction:request.value,lesson});
         for(const q of result.questions){
           const box=el("fieldset"),c=el("input"),label=el("label","افزودن به این درس"),select=el("select");
-          box.append(el("legend","سؤال پیشنهادی ژلی"));c.type="checkbox";c.checked=true;label.prepend(c);box.append(label);
+          box.append(el("legend","سؤال پیشنهادی استاد رضایی"));c.type="checkbox";c.checked=true;label.prepend(c);box.append(label);
           const prompt=field(box,"صورت سؤال پیشنهادی",q.prompt,true,550),answer=field(box,"پاسخ مرجع پیشنهادی",q.answer,true,550);
           for(const [value,title] of Object.entries(placements)){const o=el("option",title);o.value=value;select.append(o);}
           select.setAttribute("aria-label","جایگاه سؤال پیشنهادی");select.value=q.mode;box.append(select);bank.append(box);
@@ -208,7 +208,7 @@
         }
         showOrder();dirty=true;preview.replaceChildren();notice.textContent="سؤال‌ها و پاسخ‌های مرجع در فرم آمادهٔ ویرایش‌اند. پس از بازبینی، پیش‌نویس را ذخیره کن.";
       }));s.append(creator);
-      const revision=el("details");revision.append(el("summary","بازنویسی یک سؤال با ژلی"));
+      const revision=el("details");revision.append(el("summary","بازنویسی یک سؤال با استاد رضایی"));
       const sequence=el("ol"),comparison=el("div");revision.append(sequence);
       function revisionOrder(){sequence.replaceChildren(...chosen().map(ref=>el("li",ref.prompt)));comparison.replaceChildren();}
       revision.addEventListener("toggle",()=>{if(revision.open)revisionOrder();});
@@ -227,7 +227,7 @@
         if(matches.length!==1 || !target || /(?:اول|دوم|سوم|\d+)\s*و\s*(?:اول|دوم|سوم|چهارم|\d+)/.test(text)){notice.textContent="شمارهٔ یک سؤال از فهرست را مشخص کن.";return;}
         const old={prompt:target.prompt,answer:target.reference};
         const {proposal}=await api({action:"revise-question",instruction:text,question:old,lesson:data()});
-        for(const [label,q] of [["نسخهٔ قبلی",old],["پیشنهاد ژلی",proposal]]){
+        for(const [label,q] of [["نسخهٔ قبلی",old],["پیشنهاد استاد رضایی",proposal]]){
           const group=el("fieldset");group.append(el("legend",label),el("p",q.prompt),el("p","پاسخ مرجع · "+q.answer));comparison.append(group);
         }
         comparison.append(button("تأیید بازنویسی همین سؤال",()=>{
@@ -238,12 +238,12 @@
       }),comparison);s.append(revision);
     }
     const data=()=>Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value]));
-    const helper=el("details");helper.append(el("summary","نوشتن یا ویرایش با ژلی"));
+    const helper=el("details");helper.append(el("summary","نوشتن یا ویرایش با استاد رضایی"));
     const instruction=field(helper,"موضوع، پایه یا تغییر موردنظر","",false,600);
-    helper.append(button("پیشنهاد ژلی",async()=>{
+    helper.append(button("پیشنهاد استاد رضایی",async()=>{
       const v=await api({action:"assist",kind:tab,instruction:instruction.value,current:data()});
       for(const [k,n] of Object.entries(fields))n.value=v.proposal[k];dirty=true;preview.replaceChildren();
-      notice.textContent="پیشنهاد ژلی در فرم قرار گرفت. آن را مرور و ذخیره کن.";
+      notice.textContent="پیشنهاد استاد رضایی در فرم قرار گرفت. آن را مرور و ذخیره کن.";
     }));s.append(helper);
     const docId=item?.id || crypto.randomUUID();
     s.append(button("ذخیرهٔ پیش‌نویس",async()=>{

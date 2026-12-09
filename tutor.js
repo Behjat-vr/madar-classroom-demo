@@ -10,7 +10,7 @@
   let history = [];
   let replySource = "موتور درس";
   let state = engine.initial();
-  let message = "سلام، من ژلی‌ام! اول چند سؤال کوتاه می‌پرسم تا بفهمم از کجا شروع کنیم. با سرعت خودت پیش برو.";
+  let message = "سلام، من استاد رضایی‌ام! اول چند سؤال کوتاه می‌پرسم تا بفهمم از کجا شروع کنیم. با سرعت خودت پیش برو.";
   try {
     const raw = JSON.parse(localStorage.getItem(key));
     state = engine.restore(raw);
@@ -24,7 +24,7 @@
     askToggle.hidden = !allowed;
     askToggle.disabled = waiting;
     askToggle.setAttribute("aria-pressed",asking);
-    element("tutor-input-label").textContent = asking ? "سؤالت از ژلی" : "جواب یا سؤال تو";
+    element("tutor-input-label").textContent = asking ? "سؤالت از استاد رضایی" : "جواب یا سؤال تو";
     element("tutor-model-note").hidden = !asking;
     input.maxLength = asking ? 400 : 160;
     input.placeholder = asking ? "مثلاً «با یک مثال دیگر توضیح بده»" : "جوابت را با عدد یا کلمه بنویس";
@@ -33,7 +33,7 @@
     for (const control of document.querySelectorAll("#tutor-activity button,#tutor-actions button")) control.disabled = waiting;
   }
   function showMessage() {
-    element("jelly-message").replaceChildren(node("strong","ژلی · " + replySource),node("p",message));
+    element("jelly-message").replaceChildren(node("strong","استاد رضایی · " + replySource),node("p",message));
   }
 
   function node(tag,text,className) {
@@ -82,7 +82,7 @@
     if (!a) {
       card.classList.add("session-homework-empty");
       const title = state.submissions.length ? "تکلیف جدیدی نداری" : "هنوز تکلیف نداری";
-      card.append(node("h2",title),node("p","سنجش پایانی را در جلسهٔ خصوصی انجام بده تا ژلی تمرین بعدی را برایت انتخاب کند."),link("رفتن به جلسهٔ ژلی","tutor","primary"));
+      card.append(node("h2",title),node("p","سنجش پایانی را در جلسهٔ خصوصی انجام بده تا استاد رضایی تمرین بعدی را برایت انتخاب کند."),link("رفتن به جلسهٔ استاد رضایی","tutor","primary"));
     } else {
       const completed = state.results.filter(r => r.phase === "homework").length;
       const ready = state.phase === "done";
@@ -102,14 +102,14 @@
         if (!a.extended) actions.append(button("دو روز وقت بیشتر","extend-homework","secondary"));
       } else {
         if (!a.revision) actions.append(button("یک بار دیگر تمرین کنم","retry-homework","secondary"));
-        actions.append(link("بازگشت به جلسهٔ ژلی","tutor","hint"));
+        actions.append(link("بازگشت به جلسهٔ استاد رضایی","tutor","hint"));
       }
       for (const control of actions.querySelectorAll("button")) control.disabled = waiting;
       card.append(actions);
     }
     if (state.submissions.length) {
       const results = node("section",null,"homework-history");
-      results.append(node("h2","تحویل‌ها و بازخورد ژلی"));
+      results.append(node("h2","تحویل‌ها و بازخورد استاد رضایی"));
       const past = state.submissions.slice().reverse().map(feedbackFor);
       past[0].open = true;
       results.append(...past);
@@ -227,7 +227,7 @@
       catch {
         const status = element("save-status");
         status.hidden = false;
-        status.textContent = "ژلی در این صفحه کار می‌کند. مرورگر اجازهٔ ذخیرهٔ جلسه برای دفعهٔ بعد را نداد.";
+        status.textContent = "استاد رضایی در این صفحه کار می‌کند. مرورگر اجازهٔ ذخیرهٔ جلسه برای دفعهٔ بعد را نداد.";
       }
     }
     draw();
