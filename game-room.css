@@ -17,3 +17,4 @@ button[aria-pressed=true],button:not(:disabled):hover{background:var(--sky-blue-
 #feedback{min-height:3em}
 #next{background:var(--wisteria-blue)}
 @media(prefers-reduced-motion:no-preference){button{transition:background .16s,scale .16s}button:active{scale:.97}}
+.game-coach { float: inline-start; margin-inline-end: 10px; object-fit: contain; }

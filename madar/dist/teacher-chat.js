@@ -49,12 +49,16 @@
   const note = element("small","پیام و شش رفت‌وبرگشت اخیر برای مدل فرستاده می‌شود. نام، شماره و نشانی را ننویس.");
   form.append(label,field,send,status,note);
   const name="استاد رضایی";
-  function avatar(){const face=element("img");face.src="assets/rezai-avatar.svg";face.alt="";face.className="rez-avatar";face.setAttribute("aria-hidden","true");return face;}
+  function avatar(pose="profile"){const face=element("img");face.src="assets/rezai/"+pose+".webp";face.alt="";face.className="rez-avatar";face.setAttribute("aria-hidden","true");return face;}
   const header=element("div");header.className="rez-header";
   const identity=button("");identity.className="rez-profile-button";identity.setAttribute("aria-label","نمایش پروفایل استاد رضایی");
   const title=element("span"),presence=element("small","راهنمای آموزشی");
   presence.setAttribute("role","status");
-  title.append(element("b",name),presence);identity.append(avatar(),title);
+  title.append(element("b",name),presence);const chatFace=avatar();identity.append(chatFace,title);
+  function typing(active){
+    presence.textContent=active?"در حال نوشتن…":"راهنمای آموزشی";
+    chatFace.src="assets/rezai/"+(active?"typing":"profile")+".webp";
+  }
   const dial=button("☎");dial.setAttribute("aria-label","تماس صوتی با استاد رضایی");dial.className="rez-phone";
   header.append(identity,dial);
   const profile=element("dialog"),call=element("dialog");
@@ -65,7 +69,7 @@
   identity.onclick=()=>profile.showModal();close.onclick=()=>profile.close();
   const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
   const callState=element("p"),mic=button("شروع صحبت"),hangup=button("پایان تماس");
-  callState.setAttribute("role","status");call.append(avatar(),element("h2",name),callState,mic,hangup);
+  callState.setAttribute("role","status");call.append(avatar("headset"),element("h2",name),callState,mic,hangup);
   let recognition=null,voiceRequest=false,voiceLine="";
   function endVoice(){const r=recognition;recognition=null;r?.abort();voiceRequest=false;window.speechSynthesis?.cancel();}
   call.addEventListener("close",endVoice);hangup.onclick=()=>call.close();
@@ -198,11 +202,11 @@
       message("user",text);
       history = [...history,{role:"user",text}].slice(-12);
       field.value = ""; status.textContent = "";
-      presence.textContent = "در حال نوشتن…";
+      typing(true);
       try {
         if (useLocalRequest) await localRequest();
         else await work.handle(text);
-      } finally { presence.textContent = "راهنمای آموزشی"; }
+      } finally { typing(false); }
       return;
     }
     if (isStatic) { status.textContent = "برای تمرین یا تکلیف، موضوع و دکمهٔ آن را انتخاب کن."; return; }
@@ -211,7 +215,7 @@
     const board = externalBoard || work.board();
     const controller = new AbortController();
     active = controller;
-    presence.textContent = "در حال نوشتن…";
+    typing(true);
     const timeout = setTimeout(() => controller.abort(),23000);
     controls();
     const row = message("user",text);
@@ -269,7 +273,7 @@
       status.textContent = "پاسخ به دستت نرسید. پیامت در کادر مانده و می‌توانی دوباره بفرستی.";
     } finally {
       clearTimeout(timeout);
-      presence.textContent = "راهنمای آموزشی";
+      typing(false);
       if (!delivered) row.remove();
       active = null;
       controls();

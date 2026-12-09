@@ -78,7 +78,12 @@
   function start(game){
     current=game;round=points=teacherPoints=0;order=shuffle([0,1,2]);play.hidden=false;
     title.textContent=game[0]+" "+game[1];rules.textContent=game[3]?"اول تو پاسخ می‌دهی. بعد استاد رضایی پاسخ خودش را همراه دلیل می‌گوید.":"در هر دور یک گزینه را انتخاب کن. برای دیدن سرنخ از استاد رضایی کمک بگیر.";
-    draw();title.focus();
+    let coach=play.querySelector(".game-coach");
+    if(!coach){
+      coach=document.createElement("img");coach.className="game-coach";coach.width=82;coach.height=82;
+      coach.src="assets/rezai/game.webp";coach.alt="";play.prepend(coach);
+    }
+    coach.hidden=!game[3];draw();title.focus();
   }
   for(const game of catalog){
     const card=document.createElement("button"),label=document.createElement("strong"),desc=document.createElement("span");

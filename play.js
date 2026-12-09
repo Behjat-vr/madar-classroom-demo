@@ -16,10 +16,13 @@
     c.closePath();c.lineJoin="round";c.lineWidth=r*.16;c.strokeStyle="#987693";c.stroke();c.fillStyle="#ca9ec4";c.fill();
     ellipse(c,-r*.15,-r*.2,r*.18,r*.08,"#b8eefb",-.5);c.restore();
   }
-  const teacherPortrait=new Image();
-  teacherPortrait.onload=()=>still();
-  teacherPortrait.src="assets/student-guide.webp";
+  const teacherPortraits={};
+  for(const [expression,pose] of Object.entries({happy:"welcome",curious:"thinking",sleepy:"calm"})){
+    const portrait=new Image();teacherPortraits[expression]=portrait;
+    portrait.onload=still;portrait.src="assets/rezai/"+pose+".webp";
+  }
   function drawTeacher(c,x,y,scale,expression,t,look){
+    const teacherPortrait=teacherPortraits[expression]||teacherPortraits.happy;
     if(!teacherPortrait.naturalWidth)return;
     c.save();c.translate(x,y);c.scale(scale,scale);
     if(!reduced.matches)c.rotate((look.x||0)*.015);
