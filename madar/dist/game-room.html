@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>اتاق بازی علمی | مدرسهٔ هوشمند</title>
+<link rel="stylesheet" href="school-palette.css">
+<link rel="stylesheet" href="game-room.css">
+<script defer src="game-room.js"></script>
+</head>
+<body>
+<header class="room-header"><a href="index.html">مدرسهٔ هوشمند</a><a href="class.html#tutor">بازگشت به کلاس ←</a></header>
+<main>
+<h1>اتاق بازی علمی</h1>
+<p>یک بازی انتخاب کن. اگر بازی دونفره باشد، استاد رضایی نوبت دوم را بازی می‌کند و روشش را توضیح می‌دهد.</p>
+<div id="games" class="game-grid"></div>
+<section id="play" hidden aria-labelledby="game-title">
+<h2 id="game-title" tabindex="-1"></h2>
+<p id="rules"></p>
+<p id="score"></p>
+<h3 id="prompt"></h3>
+<div id="choices" class="game-choices"></div>
+<p id="feedback" role="status"></p>
+<button id="guide" type="button">راهنمایی از استاد رضایی</button>
+<button id="next" type="button" hidden>دور بعد ←</button>
+</section>
+</main>
+</body>
+</html>

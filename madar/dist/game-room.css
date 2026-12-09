@@ -1,0 +1,19 @@
+@font-face{font-family:Vazirmatn;src:url("assets/vazirmatn.woff2") format("woff2");font-weight:100 900;font-display:swap}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-height:100vh;font:1rem/1.8 Vazirmatn,Tahoma,sans-serif;color:#252241;background:radial-gradient(ellipse at 12% 0%,var(--sky-blue-light),transparent 60%),linear-gradient(145deg,var(--pink-orchid),var(--bright-lavender))}
+main,.room-header{width:min(1060px,calc(100% - 28px));margin:auto}
+main{padding:16px 0 48px}
+.room-header{display:flex;justify-content:space-between;gap:12px;padding:14px 0;border-bottom:1px solid white}
+a{color:inherit}
+h1{font-size:clamp(2rem,6vw,4rem);margin:0}
+.game-grid,.game-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:12px}
+button,#play{border:1px solid white;border-radius:18px;background:#fff9;color:inherit;box-shadow:0 6px 20px #51478326}
+button{font:inherit;min-height:46px;padding:10px 14px;cursor:pointer}
+button:disabled{cursor:default}
+.game-grid button{text-align:start;display:grid;gap:6px}
+button[aria-pressed=true],button:not(:disabled):hover{background:var(--sky-blue-light)}
+#play{margin-top:22px;padding:clamp(16px,4vw,30px)}
+#feedback{min-height:3em}
+#next{background:var(--wisteria-blue)}
+@media(prefers-reduced-motion:no-preference){button{transition:background .16s,scale .16s}button:active{scale:.97}}
