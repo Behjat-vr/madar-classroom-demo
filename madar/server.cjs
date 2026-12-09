@@ -313,6 +313,10 @@ const server = http.createServer(async (req,res) => {
     if (!allowedHosts.has(req.headers.host)) return json(res,421,{error:"host"});
     const url = new URL(req.url, "http://" + host + ":" + port);
     if (url.pathname.startsWith("/api/school/")) return await school(req,res,url);
+    if (url.pathname === "/api/health" && req.method === "GET") {
+      const dbOk = school.health();
+      return json(res,dbOk ? 200 : 503,{ok:dbOk,uptimeSec:Math.floor(process.uptime()),db:dbOk ? "ok" : "error",aiConfigured:configured(),mode:"school-server"});
+    }
     if (url.pathname === "/api/tutor/status" && req.method === "GET") return json(res,200,{configured:configured()});
     if (["/api/tutor/ask","/api/tutor/conversation"].includes(url.pathname) && req.method === "POST") {
       if (process.env.MADAR_REQUIRE_AUTH_FOR_TUTOR === "1" && !school.actorRole(req)) return json(res,401,{error:"session"});

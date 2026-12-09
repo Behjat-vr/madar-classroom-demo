@@ -149,6 +149,16 @@ test("public studio Durable Object runs prepare-pack and publish-pack and forwar
   const pJournal = await (await callDO({action:"call-tool",tool:"get_pedagogical_journal",args:{}},member.parent)).json();
   assert.ok(pJournal.notes.some(n => n.kind === "family-tip"));
 
+  // بررسی کارتابل معلم، بستن ارجاع و پروفایل تسلط روی Durable Object
+  const esc = await (await callDO({action:"call-tool",tool:"escalate_to_human",args:{category:"stuck-learning",release:1}},member.student)).json();
+  assert.ok(esc.escalationId);
+  const tQueue = await (await callDO({action:"call-tool",tool:"get_teacher_action_queue",args:{classId}},teacherToken)).json();
+  assert.equal(tQueue.summary.openEscalationCount,1);
+  const resolved = await (await callDO({action:"call-tool",tool:"resolve_escalation",args:{escalationId:esc.escalationId,resolutionNote:"حل شد"}},teacherToken)).json();
+  assert.equal(resolved.status,"resolved");
+  const mastery = await (await callDO({action:"call-tool",tool:"get_student_mastery_profile",args:{}},member.student)).json();
+  assert.equal(mastery.overallMastery,100);
+
   // بررسی مسیر /api/tutor/conversation روی Worker با توکن معلم (اجرای ابزار بدون مصرف سهمیهٔ AI)
   let aiCalled = false;
   const workerEnv = {

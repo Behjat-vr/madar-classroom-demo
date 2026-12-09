@@ -4,6 +4,7 @@ const {randomBytes, scryptSync, timingSafeEqual, createHash} = require("node:cry
 const fs = require("node:fs");
 const path = require("node:path");
 const tutor = require("./dist/tutor-engine.js");
+const {sendSafetyAlert} = require("./notifications.cjs");
 const day = 86_400_000;
 const roles = ["admin","teacher","parent","student"];
 const encode = value => createHash("sha256").update(value).digest("hex");
@@ -403,6 +404,75 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
         res.writeHead(200,{"Content-Type":"text/csv; charset=utf-8","Content-Disposition":'attachment; filename="madar-grades.csv"',"Cache-Control":"no-store"});
         return res.end("\uFEFF" + lines.join("\n") + "\n");
       }
+      if (route === "audit" && get) {
+        need(user.role === "admin","forbidden",403);
+        const rawLimit = Number(url.searchParams.get("limit") || 100);
+        const limit = Number.isInteger(rawLimit) && rawLimit >= 1 ? Math.min(200,rawLimit) : 100;
+        let entries = [];
+        if (fs.existsSync(auditPath)) {
+          const lines = fs.readFileSync(auditPath,"utf8").trim().split(/\r?\n/).filter(Boolean);
+          entries = lines.slice(-limit).reverse().map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+        }
+        return json(res,200,{entries});
+      }
+      if (route === "class-roster" && get) {
+        need(user.role === "teacher" || user.role === "admin","forbidden",403);
+        const cid = Number(url.searchParams.get("classId"));
+        need(Number.isSafeInteger(cid) && cid > 0,"invalid",400);
+        const cls = user.role === "admin"
+          ? sql("SELECT c.id,c.name,c.teacher_id AS teacherId,u.name AS teacherName FROM classes c JOIN users u ON u.id=c.teacher_id WHERE c.id=?").get(cid)
+          : sql("SELECT c.id,c.name,c.teacher_id AS teacherId,u.name AS teacherName FROM classes c JOIN users u ON u.id=c.teacher_id WHERE c.id=? AND c.teacher_id=?").get(cid,user.id);
+        need(cls,"forbidden",403);
+        const students = sql(`
+          SELECT u.id, u.username, u.name, u.active,
+                 (SELECT COUNT(*) FROM studio_progress p JOIN studio_releases r ON r.sequence=p.release_id WHERE p.learner=CAST(u.id AS TEXT) AND r.class_id=CAST(? AS TEXT)) AS totalAnswers,
+                 (SELECT COUNT(*) FROM studio_progress p LEFT JOIN studio_reviews v USING(release_id,learner,mode,idx) JOIN studio_releases r ON r.sequence=p.release_id WHERE p.learner=CAST(u.id AS TEXT) AND r.class_id=CAST(? AS TEXT) AND COALESCE(v.verdict,p.verdict)='correct') AS correctAnswers
+          FROM enrollment e JOIN users u ON u.id=e.student_id
+          WHERE e.class_id=? ORDER BY u.name
+        `).all(cid,cid,cid);
+        const pendingInvites = sql("SELECT COUNT(*) AS count FROM invites WHERE class_id=? AND used_at IS NULL AND expires_at>?").get(cid,Date.now()).count;
+        return json(res,200,{class:cls,students,pendingInvites});
+      }
+      if (route === "remove-student" && post) {
+        need(user.role === "teacher" || user.role === "admin","forbidden",403);
+        const cid = Number(body.classId), sid = Number(body.studentId);
+        need(Number.isSafeInteger(cid) && cid > 0 && Number.isSafeInteger(sid) && sid > 0,"invalid",400);
+        const cls = user.role === "admin"
+          ? sql("SELECT id FROM classes WHERE id=?").get(cid)
+          : sql("SELECT id FROM classes WHERE id=? AND teacher_id=?").get(cid,user.id);
+        need(cls,"forbidden",403);
+        const removed = sql("DELETE FROM enrollment WHERE class_id=? AND student_id=?").run(cid,sid);
+        audit("remove-student",{actorId:user.id,classId:cid,studentId:sid,removed:removed.changes > 0});
+        return json(res,200,{ok:true,removed:removed.changes > 0});
+      }
+      if (route === "bulk-invites" && post) {
+        need(user.role === "teacher" || user.role === "admin","forbidden",403);
+        const cid = Number(body.classId), count = Number(body.count);
+        need(Number.isSafeInteger(cid) && cid > 0 && Number.isInteger(count) && count >= 1 && count <= 30,"invalid",400);
+        const cls = user.role === "admin"
+          ? sql("SELECT id FROM classes WHERE id=?").get(cid)
+          : sql("SELECT id FROM classes WHERE id=? AND teacher_id=?").get(cid,user.id);
+        need(cls,"forbidden",403);
+        const now = Date.now();
+        let expiresAt = now + 7 * day;
+        if (body.expiresInHours !== undefined) {
+          need(Number.isInteger(body.expiresInHours) && body.expiresInHours >= 1 && body.expiresInHours <= 720,"invalid",400);
+          expiresAt = now + body.expiresInHours * 3_600_000;
+        }
+        const codes = [];
+        db.exec("BEGIN IMMEDIATE");
+        try {
+          for (let i = 0; i < count; i++) {
+            const inviteCode = randomBytes(18).toString("base64url");
+            const ins = sql("INSERT INTO invites(code_hash,role,class_id,student_id,created_by,created_at,expires_at) VALUES(?,'student',?,NULL,?,?,?)")
+              .run(encode(inviteCode),cid,user.id,now,expiresAt);
+            codes.push({id:Number(ins.lastInsertRowid),inviteCode});
+          }
+          db.exec("COMMIT");
+        } catch (error) { db.exec("ROLLBACK"); throw error; }
+        audit("bulk-invites",{actorId:user.id,classId:cid,count});
+        return json(res,201,{classId:cid,role:"student",count,expiresAt,invites:codes});
+      }
       if (route === "agent-tools" && get) {
         const {listToolsForRole} = require("./agent-tools.cjs");
         return json(res,200,{role:user.role,tools:listToolsForRole(user.role)});
@@ -410,7 +480,12 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
       if (route === "agent-tools" && post) {
         checkRate("tools",String(user.id),120);
         const {dispatchTool} = require("./agent-tools.cjs");
-        return json(res,200,await dispatchTool(studioDB,studioActorFor(user),body.tool,body.args,generateLesson));
+        const out = await dispatchTool(studioDB,studioActorFor(user),body.tool,body.args,generateLesson);
+        if (body.tool === "escalate_to_human" && out?.category === "child-safety") {
+          audit("child-safety-escalation",{escalationId:out.escalationId,classId:out.classId});
+          void sendSafetyAlert({escalationId:out.escalationId,classId:out.classId,category:out.category,timestamp:out.createdAt});
+        }
+        return json(res,200,out);
       }
       if (route==="studio" && post) {
         checkRate("studio",String(user.id),120);
@@ -508,7 +583,15 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
     const user = currentUser(req);
     if (!user) return null;
     const {dispatchTool} = require("./agent-tools.cjs");
-    return dispatchTool(studioDB,studioActorFor(user),toolName,args,generateLesson);
+    const out = await dispatchTool(studioDB,studioActorFor(user),toolName,args,generateLesson);
+    if (toolName === "escalate_to_human" && out?.category === "child-safety") {
+      audit("child-safety-escalation",{escalationId:out.escalationId,classId:out.classId});
+      void sendSafetyAlert({escalationId:out.escalationId,classId:out.classId,category:out.category,timestamp:out.createdAt});
+    }
+    return out;
+  };
+  school.health = () => {
+    try { return sql("SELECT 1 AS ok").get()?.ok === 1; } catch { return false; }
   };
   return school;
 }

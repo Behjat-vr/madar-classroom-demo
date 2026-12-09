@@ -105,6 +105,9 @@ function parseStudioToolIntent(text,role,ctx = {}) {
     if (/(?:تحلیل\s*(?:بدفهمی|کلاس|سؤال.?ها|سوال.?ها)|بدفهمی.?های\s*کلاس|کدام\s*(?:سؤال|سوال).?ها.{0,18}سخت|کلاس\s*کجا\s*گیر)/u.test(clean)) {
       return {tool:"diagnose_class_misconceptions",args:scope};
     }
+    if (/(?:کارتابل\s*(?:امروز|معلم)?|صف\s*بررسی|ارجاع.?های\s*باز)/u.test(clean)) {
+      return {tool:"get_teacher_action_queue",args:scope};
+    }
     if (/(?:دفترچه\s*تربیتی|یادداشت.?های\s*تربیتی|تشویق.?ها\s*و\s*ارجاع)/u.test(clean)) {
       return {tool:"get_pedagogical_journal",args:scope};
     }
@@ -113,6 +116,9 @@ function parseStudioToolIntent(text,role,ctx = {}) {
     }
   }
   if (role === "parent") {
+    if (/(?:تسلط\s*(?:فرزند|بچه|کودک|درس)|نمودار\s*تسلط)/u.test(clean)) {
+      return {tool:"get_student_mastery_profile",args:{}};
+    }
     if (/(?:توصیه\s*معلم|راهنمای\s*خانه|دفترچه\s*تربیتی|تشویق\s*فرزند|یادداشت\s*تربیتی)/u.test(clean)) {
       return {tool:"get_pedagogical_journal",args:{}};
     }
@@ -121,6 +127,9 @@ function parseStudioToolIntent(text,role,ctx = {}) {
     }
   }
   if (role === "student") {
+    if (/(?:سطح\s*تسلط|تسلط\s*من|تسلط\s*درس)/u.test(clean)) {
+      return {tool:"get_student_mastery_profile",args:{}};
+    }
     if (/(?:خسته\s*شدم|خیلی\s*خسته|اضطراب\s*دارم|استرس\s*دارم|کلافه\s*شدم|استراحت\s*می\s*خواهم|یکم\s*استراحت)/u.test(clean)) {
       return {tool:"set_learning_habit_or_break",args:{...scope,mood:/کلافه|اضطراب|استرس/u.test(clean)?"frustrated":"tired"}};
     }
@@ -179,6 +188,17 @@ function formatToolConversationReply(tool,data) {
     const notes = Array.isArray(data.notes) ? data.notes : [];
     if (!notes.length) return "هنوز یادداشت تربیتی یا توصیه‌ای در این دامنه ثبت نشده است.";
     return "تعداد " + notes.length + " یادداشت تربیتی ثبت شده است. آخرین مورد: «" + notes[0].message + "»";
+  }
+  if (tool === "get_teacher_action_queue") {
+    const s = data.summary || {};
+    return "کارتابل معلم: " + (s.openEscalationCount || 0) + " ارجاع باز" + (s.childSafetyCount ? " (" + s.childSafetyCount + " مورد ایمنی کودک در اولویت)" : "") + "، " + (s.pendingReviewCount || 0) + " پاسخ در انتظار بررسی و " + (s.draftPackCount || 0) + " بستهٔ پیش‌نویس.";
+  }
+  if (tool === "resolve_escalation") {
+    return "ارجاع #" + data.escalationId + " بسته و ثبت شد.";
+  }
+  if (tool === "get_student_mastery_profile") {
+    if (!data.lessons?.length) return "هنوز تمرینی برای محاسبهٔ سطح تسلط ثبت نشده است.";
+    return "میانگین تسلط کل: " + (data.overallMastery !== null ? data.overallMastery + "٪" : "در انتظار بررسی") + " در " + data.lessons.length + " درس (" + (data.retryImprovedCount || 0) + " مورد بهبود در تلاش دوباره).";
   }
   return "درخواست شما با موفقیت اجرا شد.";
 }
