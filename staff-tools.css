@@ -1,0 +1,54 @@
+@media screen {
+  .staff-tools {
+    background: linear-gradient(155deg, var(--sky-blue-light-tint-80), var(--pink-orchid) 130%);
+    min-height: 100vh;
+  }
+  .staff-header {
+    border-block-end: 1px solid white;
+    background: color-mix(in srgb, var(--sky-blue-light) 18%, white);
+  }
+  .staff-header nav {
+    width: min(1140px, calc(100% - 32px));
+    margin: auto;
+    padding: 12px 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .staff-header .brand { display: inline-flex; align-items: center; gap: 9px; }
+  .staff-header nav > a:last-child { color: var(--wisteria-blue-shade-70); text-underline-offset: 4px; }
+  .staff-tools .reference { width: min(960px, calc(100% - 32px)); margin-inline: auto; padding: 26px 0 42px; }
+  .staff-intro {
+    padding: clamp(16px, 4vw, 36px);
+    border: 1px solid white;
+    border-radius: 24px;
+    background: linear-gradient(115deg, var(--wisteria-blue), var(--pink-orchid));
+    color: var(--wisteria-blue-shade-80);
+    margin-bottom: 20px;
+  }
+  .staff-intro h1 { color: inherit; font-size: clamp(26px, 5vw, 44px); margin-block: 6px; }
+  .staff-intro p { color: inherit; margin-block: 0; }
+  .staff-tools .record, .staff-tools #paper:not(:empty) {
+    padding: clamp(16px, 3vw, 26px);
+    margin-block: 16px;
+    border: 1px solid white;
+    border-radius: 20px;
+    background: color-mix(in srgb, var(--pink-orchid) 15%, white);
+    box-shadow: 0 6px 20px color-mix(in srgb, var(--wisteria-blue) 22%, transparent);
+  }
+  .staff-tools .record :is(input, select, button) { max-width: 100%; }
+  .staff-tools .record button {
+    min-height: 44px;
+    margin: 4px 0 4px 6px;
+    border: 1px solid var(--bright-lavender);
+    border-radius: 12px;
+    background: var(--sky-blue-light-tint-60);
+    color: var(--wisteria-blue-shade-80);
+  }
+  .staff-tools .record :is(#vote, #score button) {
+    background: var(--wisteria-blue-shade-70);
+    color: white;
+  }
+  .staff-tools .record button:hover:not(:disabled) { filter: brightness(.92); }
+}
