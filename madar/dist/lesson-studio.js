@@ -85,17 +85,23 @@
             const tasks=lesson.tasks.filter(t=>t.mode===mode),done=lesson.answers.filter(t=>t.mode===mode);
             const heading=el("h4",(mode==="practice"?"تمرین":"تکلیف")+" · "+done.length+" از "+tasks.length+" پاسخ ثبت شده");a.append(heading);
             for(const t of tasks){
-              const ans=done.find(row=>row.idx===t.idx);
-              if(ans){a.append(el("strong",t.prompt),el("p","پاسخ تو · "+ans.answer),el("p",resultText(ans)));continue;}
-              const input=field(a,t.prompt,"",true,1200);
-              a.append(button("ثبت پاسخ",async()=>{
-                const result=await api({action:"answer",release:l.release,idx:t.idx,mode,answer:input.value});
-                lesson.answers=result.answers;
-                const saved=result.answers.find(row=>row.idx===t.idx && row.mode===mode);
-                const wrapper=input.parentNode,submit=wrapper.nextSibling;
-                wrapper.replaceChildren(el("strong",t.prompt),el("p","پاسخ تو · "+saved.answer),el("p",resultText(saved)));submit.remove();
-                heading.textContent=(mode==="practice"?"تمرین":"تکلیف")+" · "+result.answers.filter(row=>row.mode===mode).length+" از "+tasks.length+" پاسخ ثبت شده";
-              }));
+              const box=el("div");a.append(box);
+              function draw(ans){
+                box.replaceChildren();
+                if(ans){
+                  box.append(el("strong",t.prompt),el("p","پاسخ تو · "+ans.answer),el("p",resultText(ans)));
+                  if(ans.revision || !["incorrect","partial"].includes(ans.verdict))return;
+                  box.append(el("p","راهنمای ژلی را بخوان و دوباره امتحان کن."));
+                }
+                const input=field(box,ans?"پاسخ تازه":t.prompt,"",true,1200);
+                box.append(button(ans?"ثبت تلاش دوباره":"ثبت پاسخ",async()=>{
+                  const result=await api({action:"answer",release:l.release,idx:t.idx,mode,answer:input.value,...(ans?{afterAttempt:ans.attempt}:{})});
+                  lesson.answers=result.answers;
+                  draw(result.answers.find(row=>row.idx===t.idx && row.mode===mode));
+                  heading.textContent=(mode==="practice"?"تمرین":"تکلیف")+" · "+result.answers.filter(row=>row.mode===mode).length+" از "+tasks.length+" پاسخ ثبت شده";
+                }));
+              }
+              draw(done.find(row=>row.idx===t.idx));
             }
           }
         }
@@ -111,13 +117,19 @@
     if(!rows.length)s.append(el("p","هنوز پاسخی ثبت نشده است."));
     for(const row of rows){
       const a=el("article");a.append(el("h3",row.name+" · "+row.title),el("small",(row.mode==="practice"?"تمرین":"تکلیف")+" · "+new Date(row.answered_at).toLocaleString("fa-IR")),el("p",row.prompt),el("p","پاسخ دانش‌آموز · "+row.answer),el("strong",gradeText(row)),el("p",row.feedback));s.append(a);
+      const firstScore={correct:20,partial:10,incorrect:0}[row.first_verdict];
+      a.append(el("p","پاسخ اول · "+row.first_answer+" · "+labels[row.first_verdict]),el("p","تعداد تلاش‌ها · "+row.attempt.toLocaleString("fa-IR")));
+      if(row.attempt>1 && firstScore!=null && row.score!=null){
+        const delta=row.score-firstScore;
+        a.append(el("p","تغییر نمره · از "+firstScore.toLocaleString("fa-IR")+" به "+row.score.toLocaleString("fa-IR")+" از ۲۰ · "+(delta===0?"بدون تغییر":Math.abs(delta).toLocaleString("fa-IR")+" نمره "+(delta>0?"پیشرفت":"کاهش"))));
+      }
       if(state.role==="teacher"){
         const score=field(a,"نمره از ۲۰",row.score??"",false,2);score.type="number";score.min="0";score.max="20";score.step="1";
         const message=field(a,"بازخورد معلم",row.feedback,true,500);
         a.append(button("ثبت نظر معلم",async()=>{
           if(!score.value || !score.checkValidity()){notice.textContent="نمره‌ای صحیح بین صفر و بیست وارد کن.";return;}
           const n=score.valueAsNumber;
-          await api({action:"review",release:row.release_id,learner:row.learner,mode:row.mode,idx:row.idx,feedback:message.value,score:n,revision:row.revision,verdict:n===20?"correct":n===0?"incorrect":"partial"});
+          await api({action:"review",release:row.release_id,learner:row.learner,mode:row.mode,idx:row.idx,feedback:message.value,score:n,revision:row.revision,attempt:row.attempt,verdict:n===20?"correct":n===0?"incorrect":"partial"});
           root.replaceChildren(reports(await api({action:"report"})),button("بازگشت",render));
         }));
       }
