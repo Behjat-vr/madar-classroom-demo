@@ -77,3 +77,23 @@ test("equivalent Persian counts earn full marks without a model",async()=>{
   }
   sql.close();
 });
+
+test("incorrect and partial attempts can improve, first answer survives retries and reviews",async()=>{
+  const sql=new DatabaseSync(":memory:");sql.exec(require("./studio-schema.cjs").content);
+  const db={all:(q,v)=>sql.prepare(q).all(...v),run:(q,v)=>sql.prepare(q).run(...v).changes};
+  const lesson={title:"جمع",body:"دو دسته را کنار هم بگذار.",questions:[{prompt:"۲+۳؟",answer:"۵"}]};
+  db.run("INSERT INTO studio_releases VALUES(1,'c','t','l','v',?,1)",[JSON.stringify(lesson)]);
+  const student={role:"student",owner:"s",classes:[{id:"c"}]};
+  const submit=(answer,afterAttempt)=>studio(db,student,{action:"answer",release:1,idx:0,mode:"practice",answer,afterAttempt},async(kind,instruction,context)=>{
+    assert.equal(context.lesson.body,lesson.body);return {verdict:"partial",feedback:"روش را با هر دو دسته انجام بده."};
+  });
+  const first=(await submit("۴")).answers[0];assert.equal(first.score,0);assert.match(first.feedback,/دسته/);
+  assert.equal((await submit("دو دسته",1)).answers[0].score,10);
+  await assert.rejects(submit("۵",1),{status:409});
+  assert.equal((await submit("۵",2)).answers[0].score,20);
+  for(const actor of [{role:"teacher",owner:"t",classes:[{id:"c"}]},{role:"parent",children:["s"],classes:[]}]){
+    const [row]=await studio(db,actor,{action:"report"});assert.equal(row.first_answer,"۴");assert.equal(row.first_verdict,"incorrect");assert.equal(row.attempt,3);assert.equal(row.score,20);
+  }
+  await assert.rejects(submit("۴",3),{status:409});
+  sql.close();
+});

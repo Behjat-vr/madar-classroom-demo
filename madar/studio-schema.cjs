@@ -12,6 +12,17 @@ CREATE TABLE IF NOT EXISTS studio_answers (
  idx INTEGER NOT NULL, answer TEXT NOT NULL, verdict TEXT NOT NULL, feedback TEXT NOT NULL,
  answered_at INTEGER NOT NULL, PRIMARY KEY(release_id,learner,mode,idx)
 );
+CREATE TABLE IF NOT EXISTS studio_retries (
+ release_id INTEGER NOT NULL, learner TEXT NOT NULL, mode TEXT NOT NULL, idx INTEGER NOT NULL,
+ attempt INTEGER NOT NULL, answer TEXT NOT NULL, verdict TEXT NOT NULL, feedback TEXT NOT NULL,
+ answered_at INTEGER NOT NULL, PRIMARY KEY(release_id,learner,mode,idx,attempt)
+);
+CREATE VIEW IF NOT EXISTS studio_progress AS
+ SELECT a.release_id,a.learner,a.name,a.mode,a.idx,a.answer AS first_answer,a.verdict AS first_verdict,
+ COALESCE(t.attempt,1) AS attempt,COALESCE(t.answer,a.answer) AS answer,COALESCE(t.verdict,a.verdict) AS verdict,
+ COALESCE(t.feedback,a.feedback) AS feedback,COALESCE(t.answered_at,a.answered_at) AS answered_at
+ FROM studio_answers a LEFT JOIN studio_retries t ON t.release_id=a.release_id AND t.learner=a.learner AND t.mode=a.mode AND t.idx=a.idx
+ AND t.attempt=(SELECT MAX(x.attempt) FROM studio_retries x WHERE x.release_id=a.release_id AND x.learner=a.learner AND x.mode=a.mode AND x.idx=a.idx);
 CREATE TABLE IF NOT EXISTS studio_reviews (
  release_id INTEGER NOT NULL, learner TEXT NOT NULL, mode TEXT NOT NULL, idx INTEGER NOT NULL,
  score INTEGER NOT NULL, verdict TEXT NOT NULL, feedback TEXT NOT NULL, revision INTEGER NOT NULL,
