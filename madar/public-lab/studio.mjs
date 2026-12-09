@@ -45,11 +45,20 @@ export class LessonStudio {
       }
       const classes=token ? await db.all("SELECT id,name FROM studio_rooms WHERE teacher_hash=? ORDER BY rowid",[owner]) : [];
       let actor={role:"teacher",owner,classes};
-      if (!classes.length) {
+      const [member]=token && !classes.length ? await db.all("SELECT * FROM studio_members WHERE student_hash=? OR parent_hash=?",[owner,owner]):[];
+      if(member){
+        actor={role:member.student_hash===owner?"student":"parent",owner:member.learner,name:member.name,children:[member.learner],classes:await db.all("SELECT id,name FROM studio_rooms WHERE id=?",[member.room])};
+      }else if (!classes.length) {
         requireValue(typeof b.invite==="string" && b.invite.length===73,"session",401);
         const rooms=await db.all("SELECT id,name FROM studio_rooms WHERE id=?",[b.invite]);
         requireValue(rooms.length,"session",401);
         actor={role:"student",classes:rooms};
+      }
+      if(b.action==="add-member"){
+        requireValue(actor.role==="teacher" && classes.some(c=>c.id===b.classId),"forbidden",403);
+        const student=workspace+"."+crypto.randomUUID(),parent=workspace+"."+crypto.randomUUID();
+        await db.run("INSERT INTO studio_members VALUES(?,?,?,?,?)",[crypto.randomUUID(),field(b.name,90),b.classId,await digest(student),await digest(parent)]);
+        return json({student,parent});
       }
       if(b.action==="add-class") {
         requireValue(actor.role==="teacher","forbidden",403); await limited();
