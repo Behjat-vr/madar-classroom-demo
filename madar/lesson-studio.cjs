@@ -63,6 +63,12 @@ async function studio(db,actor,b,generate) {
     const published=await db.all("SELECT class_id,lesson,MAX(approved_at) AS time FROM studio_releases WHERE owner=? GROUP BY class_id,lesson",[owner]);
     return {role,classes,items:rows.map(r=>({...JSON.parse(r.content),id:r.id,kind:r.kind,rev:r.rev})),published};
   }
+  if(b.action==="revise-question"){
+    const question=validate("question",b.question),lesson=validate("lesson",b.lesson);
+    const proposal=validate("question",await generate("revise-question",field(b.instruction,600),{question,title:lesson.title,goal:lesson.goal,body:lesson.body}));
+    requireValue(normalizedAnswer(proposal.prompt)!==normalizedAnswer(question.prompt),"generation-failed",502);
+    return {proposal};
+  }
   if(b.action==="generate-questions"){
     const lesson=validate("lesson",b.lesson),instruction=field(b.instruction,600);
     const modes=[];
@@ -232,6 +238,7 @@ async function learning(db,actor,b,generate){
   return {answers:await prior()};
 }
 function aiMessages(kind,instruction,current) {
+  if(kind==="revise-question")return [{role:"system",content:'تو ژلی هستی. فقط همان سؤال ورودی را طبق درخواست معلم بازنویسی کن. اگر درخواست ساده‌سازی است، تعداد مراحل یا پیچیدگی اعداد و جمله‌ها را کاهش بده. هدف درس را حفظ کن. پاسخ مرجع درست را برای سؤال تازه دوباره بنویس. فقط JSON با prompt و answer بده، هر کدام حداکثر ۵۵۰ نویسه. /no_think'},{role:"user",content:JSON.stringify({instruction,...current})}];
   if(kind==="question-batch")return [{role:"system",content:'تو ژلی هستی. فقط از هدف و متن همین درس سؤال فارسی بساز. برای هر عضو modes به ترتیب یک سؤال متفاوت و پاسخ مرجع دقیق و کوتاه بساز. طول هر فیلد حداکثر ۵۵۰ نویسه. فقط JSON به شکل {"questions":[{"prompt":"صورت سؤال","answer":"پاسخ مرجع"}]} بده. /no_think'},{role:"user",content:JSON.stringify({instruction,...current})}];
   if(kind==="placement")return [{role:"system",content:'فرمان معلم را به تغییر جایگاه سؤال‌های انتخابی تبدیل کن. شماره‌ها از ۱ شروع می‌شوند و مطابق ترتیب آرایه هستند. فقط سؤال‌های صراحتاً خواسته‌شده را برگردان. در ابهام edits خالی بده. JSON: {"edits":[{"position":1,"mode":"practice"}]}. حالت‌ها practice تمرین، homework تکلیف، both هر دو. /no_think'},{role:"user",content:JSON.stringify({instruction,...current})}];
   if(kind==="teach" || kind==="grade")return [{role:"system",content:(kind==="teach"?
