@@ -3,7 +3,7 @@
 const referenceLesson = (() => {
   const tutor = typeof module === "object" ? require("./tutor-engine.js") : tutorEngine;
   const version = 1;
-  const stages = {practice:"تمرین با ژلی", transfer:"سنجش مستقل", finished:"گزارش جلسه", retention:"سنجش یادداری", archived:"گزارش یادداری"};
+  const stages = {practice:"تمرین با استاد رضایی", transfer:"سنجش مستقل", finished:"گزارش جلسه", retention:"سنجش یادداری", archived:"گزارش یادداری"};
   const tools = {answer:"بررسی پاسخ", hint:"پرسش راهنما", example:"مثال آموزشی", next:"شروع سنجش مستقل", retain:"سنجش پس از هفت روز",review:"تمرین جبرانی",refer:"درخواست مرور با آموزگار"};
   const week = 7 * 86400000;
   function initial() {

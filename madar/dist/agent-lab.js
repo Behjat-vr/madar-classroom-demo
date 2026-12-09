@@ -34,7 +34,7 @@
     get("lab-hint").hidden = mode !== "practice";
     get("lab-next").hidden = true;
     const livePractice = mode === "practice" && chat.dataset.live === "true";
-    get("lab-answer-label").textContent = livePractice ? "جواب یا سؤالت از ژلی" : "جواب تو";
+    get("lab-answer-label").textContent = livePractice ? "جواب یا سؤالت از استاد رضایی" : "جواب تو";
     get("lab-help-note").hidden = !livePractice;
     get("lab-submit").textContent = livePractice ? "بفرست" : "بررسی جواب";
   }

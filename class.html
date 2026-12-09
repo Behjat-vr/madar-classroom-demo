@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f8f8fc">
-  <title>SLVR | کلاس ژلی</title>
-  <meta name="description" content="یک کلاس تصویری فارسی برای شناخت کسرها با ژلی، راهنمای فضایی مدار.">
+  <title>SLVR | کلاس استاد رضایی</title>
+  <meta name="description" content="یک کلاس تصویری فارسی برای شناخت کسرها با استاد رضایی، راهنمای فضایی مدار.">
   <link rel="icon" href="assets/school-mark.svg" type="image/svg+xml">
   <link rel="preload" href="assets/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
@@ -17,12 +17,12 @@
   <link rel="stylesheet" href="teacher-chat.css"><script defer src="teacher-work.js"></script><script defer src="teacher-chat.js"></script>
   <script defer src="tutor.js"></script>
   <link rel="stylesheet" href="campus.css">
-</head>
+<link rel="stylesheet" href="school-palette.css"></head>
 <body data-static-demo data-conversation-api="https://slvr-zheli-lab.mh-rezaiy-vr.workers.dev/api/tutor/conversation">
   <a class="skip" href="#main">رفتن به محتوای کلاس</a>
   <header class="topbar">
     <div class="nav-inner">
-      <a class="brand" href="index.html" aria-label="ورود به مدرسه‌ی ژلی"><img src="assets/school-mark.svg" alt="" width="42" height="42"><span>مدرسه‌ی ژلی</span></a>
+      <a class="brand" href="index.html" aria-label="ورود به مدرسهٔ هوشمند"><img src="assets/school-mark.svg" alt="" width="42" height="42"><span>مدرسهٔ هوشمند</span></a>
       <span class="nav-divider" aria-hidden="true"></span>
       <nav aria-label="بخش‌های کلاس">
         <a href="#class" id="nav-class"><i data-icon="board"></i>کلاس من</a>
@@ -39,13 +39,13 @@
   <main id="main" class="shell" tabindex="-1">
     <div id="class-view">
       <section class="hero" aria-labelledby="mission-title">
-        <img class="hero-art" src="assets/school-board.webp" alt="ژلی در کلاس کسرها" fetchpriority="high">
+        <img class="hero-art" src="assets/student-guide.webp" alt="استاد رضایی در کلاس کسرها" fetchpriority="high">
         <div class="hero-content">
           <div class="subject"><i data-icon="planet"></i> ریاضی <span>•</span> پایهٔ سوم</div>
           <h1 id="mission-title">مأموریت <em>کسرها</em></h1>
-          <p>با ژلی روی تخته تمرین کن و سهم هر قسمت از یک کل را کشف کن.</p>
+          <p>با استاد رضایی روی تخته تمرین کن و سهم هر قسمت از یک کل را کشف کن.</p>
           <div class="hero-meta"><span><i data-icon="flag"></i>۳ ایستگاه</span><b aria-hidden="true"></b><span><i data-icon="clock"></i>حدود ۵ دقیقه</span></div>
-          <a class="hero-tutor" href="#tutor">با ژلی درس بخوان<i data-icon="left"></i></a>
+          <a class="hero-tutor" href="#tutor">با استاد رضایی درس بخوان<i data-icon="left"></i></a>
         </div>
       </section>
       <div class="class-grid">
@@ -71,8 +71,8 @@
     </div>
     <section id="tutor-view" hidden aria-labelledby="tutor-title">
       <header class="tutor-header">
-        <img src="assets/jelly-class.webp" alt="" width="72" height="72">
-        <div><h1 id="tutor-title" tabindex="-1">معلم خصوصی ژلی</h1><p>مدرسه‌ی آزمایشی SLVR · ریاضی سوم</p><p id="tutor-connection" class="tutor-connection">درس و تمرین محلی</p></div>
+        <img src="assets/rezai-avatar.svg" alt="" width="72" height="72">
+        <div><h1 id="tutor-title" tabindex="-1">معلم خصوصی استاد رضایی</h1><p>مدرسه‌ی آزمایشی SLVR · ریاضی سوم</p><p id="tutor-connection" class="tutor-connection">درس و تمرین محلی</p></div>
       </header>
       <section data-conversation="class-training"></section>
       <div class="tutor-layout" id="class-training">
@@ -84,15 +84,15 @@
             <div id="tutor-actions" class="tutor-actions"></div>
           </div>
           <form id="tutor-form" class="tutor-form">
-            <div class="composer-heading"><label for="tutor-input" id="tutor-input-label">جواب یا سؤال تو</label><button class="hint" type="button" id="tutor-ask" hidden aria-pressed="false">گفت‌وگو با ژلی</button></div>
+            <div class="composer-heading"><label for="tutor-input" id="tutor-input-label">جواب یا سؤال تو</label><button class="hint" type="button" id="tutor-ask" hidden aria-pressed="false">گفت‌وگو با استاد رضایی</button></div>
             <div><input id="tutor-input" maxlength="160" autocomplete="off" placeholder="مثلاً «مخرج چیه؟» یا «۳/۴»"><button class="primary" type="submit" id="tutor-send">بفرست<i data-icon="left"></i></button></div>
             <p id="tutor-model-note" hidden>این سؤال به سرویس هوش مصنوعی فرستاده می‌شود. نام، شماره و نشانی‌ات را ننویس.</p>
           </form>
         </section>
         <aside class="tutor-sidebar" aria-label="برنامه و گزارش">
-          <section class="card tutor-plan"><h2><i data-icon="route"></i>برنامهٔ ژلی</h2><ol id="tutor-plan"></ol><p id="tutor-order"></p></section>
+          <section class="card tutor-plan"><h2><i data-icon="route"></i>برنامهٔ استاد رضایی</h2><ol id="tutor-plan"></ol><p id="tutor-order"></p></section>
           <section class="card tutor-plan"><h2><i data-icon="book"></i>گزارش یادگیری</h2><div id="tutor-report"></div></section>
-          <section class="guide-card parent-card"><h2>کمک از بزرگ‌تر</h2><p>اگر گیر کردی، ژلی می‌گوید چه چیزی را با یک بزرگ‌تر تمرین کنی.</p><button class="guide-link" type="button" data-tutor="adult">دیدن پیشنهاد ژلی<i data-icon="left"></i></button></section>
+          <section class="guide-card parent-card"><h2>کمک از بزرگ‌تر</h2><p>اگر گیر کردی، استاد رضایی می‌گوید چه چیزی را با یک بزرگ‌تر تمرین کنی.</p><button class="guide-link" type="button" data-tutor="adult">دیدن پیشنهاد استاد رضایی<i data-icon="left"></i></button></section>
         </aside>
       </div>
       <dialog id="tutor-adult" aria-labelledby="tutor-adult-title">
@@ -102,8 +102,8 @@
     </section>
     <section id="homework-view" hidden aria-labelledby="homework-title">
       <header class="tutor-header">
-        <img src="assets/jelly-class.webp" alt="" width="72" height="72">
-        <div><h1 id="homework-title" tabindex="-1">تکلیف‌های من</h1><p>تمرین‌هایی که ژلی برای تو انتخاب کرده</p></div>
+        <img src="assets/rezai-avatar.svg" alt="" width="72" height="72">
+        <div><h1 id="homework-title" tabindex="-1">تکلیف‌های من</h1><p>تمرین‌هایی که استاد رضایی برای تو انتخاب کرده</p></div>
       </header>
       <section id="chat-homework-summary" class="card homework-card" hidden></section><div id="homework-content" class="homework-content"></div>
       <p id="homework-status" role="status" class="sr-only"></p>

@@ -29,14 +29,14 @@
         tick.textContent=i===0?"۰":i===divisions?"۱":i===point?fa(point)+"/"+fa(divisions):"";
         if(i===point)tick.className="marked";line.append(tick);
       }
-      const label=document.createElement("small");label.textContent="خط اعدادِ مثال ژلی";el("strips").append(label,line);
+      const label=document.createElement("small");label.textContent="خط اعدادِ مثال استاد رضایی";el("strips").append(label,line);
     }
     el("answer-form").hidden=!view.tools.includes("answer");
     el("answer-form").querySelector("button").disabled=busy;
     const visible=view.tools.filter(t=>t!=="answer" && (t!=="refer" || account));
     if(account && visible.includes("hint"))visible.push("coach");
     el("commands").replaceChildren(...visible.map(tool=>{
-      const b=document.createElement("button");b.type="button";b.textContent=tool==="coach"?"ژلی راهنما را انتخاب کند":referenceLesson.tools[tool];b.disabled=busy;b.onclick=()=>send(tool);return b;
+      const b=document.createElement("button");b.type="button";b.textContent=tool==="coach"?"استاد رضایی راهنما را انتخاب کند":referenceLesson.tools[tool];b.disabled=busy;b.onclick=()=>send(tool);return b;
     }));
     el("trace").replaceChildren(...view.trace.map(e=>{
       const item=document.createElement("li");item.textContent=[names[e.tool],e.answer,e.outcome,e.source,Number.isFinite(e.latency)?(e.latency/1000).toFixed(1)+" ثانیه":""].filter(Boolean).join(" · ");return item;

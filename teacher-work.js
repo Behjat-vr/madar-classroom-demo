@@ -7,7 +7,7 @@ function mountTeacherWork(root, tell, selectWork) {
   const outcomes = {independent:"مستقل",guided:"با راهنمایی",review:"نیاز به مرور"};
   const desk = document.createElement("section");
   desk.className = "teacher-work";
-  desk.setAttribute("aria-label","تمرین و تکلیف ژلی");
+  desk.setAttribute("aria-label","تمرین و تکلیف استاد رضایی");
   root.append(desk);
   let practice = null, homework = null, current = null, round = 0, skill = 0, locked = false, volatile = false, onBoard = false;
   function read() {
@@ -192,9 +192,9 @@ function mountTeacherWork(root, tell, selectWork) {
     target.hidden = !homework;
     target.replaceChildren();
     if (!homework) return;
-    target.append(node("h2","تکلیف گفت‌وگو با ژلی"),node("p",summary()));
+    target.append(node("h2","تکلیف گفت‌وگو با استاد رضایی"),node("p",summary()));
     if (!homework.assignment.submitted) {
-      const a = node("a",homework.phase === "done" ? "تحویل تکلیف" : "ادامهٔ تکلیف با ژلی");
+      const a = node("a",homework.phase === "done" ? "تحویل تکلیف" : "ادامهٔ تکلیف با استاد رضایی");
       a.href = "index.html?work=homework#lab";
       target.append(a);
     }
@@ -238,7 +238,7 @@ function mountTeacherWork(root, tell, selectWork) {
       const pane = node("div");
       pane.className = "teacher-work-sheet";
       const isHomework = current === "homework";
-      pane.append(node("strong",isHomework ? "تکلیف من" : "تمرین با ژلی"));
+      pane.append(node("strong",isHomework ? "تکلیف من" : "تمرین با استاد رضایی"));
       if (isHomework) pane.append(node("p",summary()));
       const q = engine.question(s);
       if (q) {

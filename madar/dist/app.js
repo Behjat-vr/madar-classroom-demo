@@ -93,17 +93,17 @@ function drawExercise() {
   }
   const rec = record();
   const solved = passed(session.step);
-  const assistant = '<div class="teacher"><img src="assets/jelly-class.webp" alt="" width="42" height="42"><div><strong>ژلی</strong><span class="teacher-role">معلم خصوصی تو</span><p>' + stage.teaching + '</p></div></div>';
+  const assistant = '<div class="teacher"><img src="assets/rezai-avatar.svg" alt="" width="42" height="42"><div><strong>استاد رضایی</strong><span class="teacher-role">معلم خصوصی تو</span><p>' + stage.teaching + '</p></div></div>';
   const choices = stage.choices.map((choice,i) => option(choice,i,rec,solved)).join("");
   let action = '<button class="primary" data-action="check"' + (rec.selected === null || rec.selected === rec.checked ? ' disabled' : '') + '>بررسی پاسخ' + icon("left") + '</button>';
   if (solved) action = studentButton("next",session.step === 2 ? "پایان مأموریت" : "ایستگاه بعدی","left");
   const hintAction = solved ? "" : '<button class="hint" data-action="hint" ' + (rec.hints >= 2 ? "disabled" : "") + '>' + icon("bulb") + (rec.hints === 1 ? 'سرنخ دوم' : rec.hints === 2 ? 'هر دو سرنخ را دیدی' : 'یک سرنخ می‌خواهم') + '</button>';
-  const hints = rec.hints && !solved ? '<div class="hint-box" id="hints" tabindex="-1"><strong>سرنخ ژلی</strong><ul>' + stage.hints.slice(0,rec.hints).map(h => '<li>' + h + '</li>').join("") + '</ul></div>' : '';
+  const hints = rec.hints && !solved ? '<div class="hint-box" id="hints" tabindex="-1"><strong>سرنخ استاد رضایی</strong><ul>' + stage.hints.slice(0,rec.hints).map(h => '<li>' + h + '</li>').join("") + '</ul></div>' : '';
   byId("exercise").innerHTML = '<div class="exercise-body">' + assistant + '<h3 id="exercise-title" tabindex="-1">' + stage.question + '</h3><div class="diagram-frame">' + lessonDiagram(session.step) + '</div><fieldset class="choices"><legend class="sr-only">' + stage.question + '</legend>' + choices + '</fieldset>' + hints + feedback(stage,rec) + '</div><div class="exercise-actions">' + action + hintAction + '</div>';
 }
 function drawJournal() {
   const notes = stages.flatMap((stage,i) => session.learned[i] ? ['<li><span class="note-icon">' + icon(stage.symbol) + '</span><div><h3>' + stage.title + '</h3><p>' + stage.takeaway + '</p></div></li>'] : []);
-  const body = notes.length ? '<ul class="notes">' + notes.join("") + '</ul>' : '<div class="empty-note"><i>' + icon("spark") + '</i><h2>اولین کشف تو اینجا ثبت می‌شود</h2><p>تمرین صفحهٔ خورشیدی را حل کن تا توضیح ژلی در دفترت بماند.</p></div>';
+  const body = notes.length ? '<ul class="notes">' + notes.join("") + '</ul>' : '<div class="empty-note"><i>' + icon("spark") + '</i><h2>اولین کشف تو اینجا ثبت می‌شود</h2><p>تمرین صفحهٔ خورشیدی را حل کن تا توضیح استاد رضایی در دفترت بماند.</p></div>';
   byId("journal-content").innerHTML = body + '<div class="journal-actions">' + studentButton("class","بازگشت به کلاس","left") + '</div>';
 }
 function render() { updateChrome(); drawExercise(); drawJournal(); }
@@ -128,10 +128,10 @@ document.addEventListener("change",e => {
 
 function openDialog(type) {
   const example = type === "example";
-  byId("dialog-title").textContent = example ? "یک چهارم را ببین" : "چطور با ژلی درس بخوانم؟";
+  byId("dialog-title").textContent = example ? "یک چهارم را ببین" : "چطور با استاد رضایی درس بخوانم؟";
   byId("dialog-body").innerHTML = example ?
     '<div class="example-strip" role="img" aria-label="یک نوار به چهار قسمت مساوی تقسیم شده و یک قسمت ستاره دارد"><span>★</span><span></span><span></span><span></span></div><p>این نوار <strong>۴ قسمت مساوی</strong> دارد. <strong>۱ قسمت</strong> ستاره دارد. پس یک چهارم نوار ستاره‌دار است.</p><p>تعداد همهٔ قسمت‌های مساوی پایین خط کسر می‌آید. تعداد قسمت‌هایی که انتخاب کرده‌ایم بالای خط می‌آید.</p>' + studentButton("close","فهمیدم، برگردیم","left") :
-    '<ol class="help-list"><li>به توضیح ژلی و تصویر نگاه کن.</li><li>یک جواب انتخاب کن و «بررسی پاسخ» را بزن.</li><li>هر وقت خواستی سرنخ بگیر یا کارت یادگیری را باز کن.</li></ol><p class="small-note">پیشرفت روی همین مرورگر ذخیره می‌شود. ژلی در این درس راهنمایی‌های از پیش نوشته‌شده دارد.</p>' + studentButton("close","برگشت به کلاس","left");
+    '<ol class="help-list"><li>به توضیح استاد رضایی و تصویر نگاه کن.</li><li>یک جواب انتخاب کن و «بررسی پاسخ» را بزن.</li><li>هر وقت خواستی سرنخ بگیر یا کارت یادگیری را باز کن.</li></ol><p class="small-note">پیشرفت روی همین مرورگر ذخیره می‌شود. استاد رضایی در این درس راهنمایی‌های از پیش نوشته‌شده دارد.</p>' + studentButton("close","برگشت به کلاس","left");
   byId("dialog").showModal();
 }
 document.addEventListener("click",e => {

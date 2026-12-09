@@ -6,7 +6,7 @@ function studentHome({name,tasks,lessons,onWork,studio="lesson-studio.html",demo
   const home=el("section",null,"crystal-home"),hero=el("div",null,"crystal-hero"),info=el("div",null,"crystal-info");
   const pending=tasks.filter(t=>!t.submitted).sort((a,b)=>a.due-b.due),done=tasks.length-pending.length;
   const lesson=lessons[0],task=pending[0];
-  info.append(el("span",demo?"پیش‌نمایش دانش‌آموز":"کلاس من","crystal-tag"),el("p",name+" جان، به کلاس هوشمند خوش آمدی 👋"),el("h2",lesson?.title||task?.title||"کلاس هوشمند من"),el("p",lesson?.goal||task?.className||"از اینجا وارد درس‌ها شو یا با آقای رضایی گفت‌وگو کن."));
+  info.append(el("span",demo?"پیش‌نمایش دانش‌آموز":"کلاس من","crystal-tag"),el("p",name+" جان، به کلاس هوشمند خوش آمدی 👋"),el("h2",lesson?.title||task?.title||"کلاس هوشمند من"),el("p",lesson?.goal||task?.className||"از اینجا وارد درس‌ها شو یا با استاد رضایی گفت‌وگو کن."));
   const actions=el("div",null,"crystal-actions");
   actions.append(link(lesson?"ادامهٔ یادگیری ◁":"ورود به درس‌ها ◁",studio,"glass-action bright"),link("گفت‌وگو با معلم","index.html#lab"));
   info.append(actions);const art=el("div",null,"crystal-art"),img=el("img");img.src="assets/student-guide.webp";img.alt="معلم کلاس هوشمند کنار لپ‌تاپ";art.append(img);hero.append(info,art);
