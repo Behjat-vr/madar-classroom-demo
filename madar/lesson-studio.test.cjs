@@ -97,3 +97,23 @@ test("incorrect and partial attempts can improve, first answer survives retries 
   await assert.rejects(submit("۴",3),{status:409});
   sql.close();
 });
+
+test("the same bank question can have a different placement in each approved lesson",async()=>{
+  const sql=new DatabaseSync(":memory:");sql.exec(require("./studio-schema.cjs").content);
+  const db={all:(q,v)=>sql.prepare(q).all(...v),run:(q,v)=>sql.prepare(q).run(...v).changes};
+  const teacher={role:"teacher",owner:"t",classes:[{id:"c"}]},student={role:"student",owner:"s",classes:teacher.classes};
+  const call=b=>studio(db,teacher,b);
+  await call({action:"save",kind:"question",id:"q",rev:0,content:{prompt:"۲+۳؟",answer:"۵"}});
+  for(const mode of ["homework","practice","both"]){
+    const content={title:"جمع",goal:"شمارش",body:"جمع دو عدد",questions:["q"],modes:[mode]};
+    await call({action:"save",kind:"lesson",id:mode,rev:0,content});
+    const preview=await call({action:"preview",id:mode,classId:"c"});
+    assert.equal(preview.snapshot.questions[0].mode,mode);
+    await call({action:"publish",id:mode,classId:"c",approved:true,signature:preview.signature});
+    const release=sql.prepare("SELECT sequence FROM studio_releases WHERE lesson=?").get(mode).sequence;
+    const result=await studio(db,student,{action:"teach",release});
+    assert.deepEqual(result.tasks.map(t=>t.mode),mode==="both"?["practice","homework"]:[mode]);
+    if(mode==="homework")await assert.rejects(studio(db,student,{action:"answer",release,mode:"practice",idx:0,answer:"۵"}),{status:400});
+  }
+  sql.close();
+});

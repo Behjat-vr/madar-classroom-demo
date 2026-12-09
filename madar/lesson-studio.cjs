@@ -10,13 +10,18 @@ function id(value) {
   requireValue(typeof value==="string" && /^[a-zA-Z0-9-]{1,64}$/.test(value));
   return value;
 }
+function legacyMode(index,length){
+  return length===1?"both":index<Math.ceil(length/2)?"practice":"homework";
+}
 function validate(kind,data) {
   requireValue(data && typeof data==="object");
   if (kind==="question") return {prompt:field(data.prompt,550),answer:field(data.answer,550)};
   requireValue(kind==="lesson");
   const refs=data.questions || [];
   requireValue(Array.isArray(refs) && refs.length<=20 && new Set(refs).size===refs.length);
-  return {title:field(data.title,120),goal:field(data.goal,350),body:field(data.body,3000),questions:refs.map(id)};
+  const modes=data.modes??refs.map((_,i)=>legacyMode(i,refs.length));
+  requireValue(Array.isArray(modes) && modes.length===refs.length && modes.every(m=>["practice","homework","both"].includes(m)));
+  return {modes,title:field(data.title,120),goal:field(data.goal,350),body:field(data.body,3000),questions:refs.map(id)};
 }
 async function studio(db,actor,b,generate) {
   const {role,owner,classes}=actor;
@@ -69,11 +74,11 @@ async function studio(db,actor,b,generate) {
   const data=JSON.parse(lesson.content);
   requireValue(data.questions.length,"questions-needed");
   const deps=[{id:lesson.id,rev:lesson.rev}];
-  const questions=data.questions.map(q=>{
+  const questions=data.questions.map((q,i)=>{
     const row=items.find(r=>r.kind==="question" && r.id===q);
     requireValue(row,"changed",409);
     deps.push({id:q,rev:row.rev});
-    return JSON.parse(row.content);
+    return {...JSON.parse(row.content),mode:data.modes?.[i]??legacyMode(i,data.questions.length)};
   });
   const snapshot={...data,questions},signature=JSON.stringify(deps);
   if(b.action==="preview")return {snapshot,signature};
@@ -137,7 +142,10 @@ async function learning(db,actor,b,generate){
   }
   requireValue(role==="student" && owner,"forbidden",403);
   const prior=()=>db.all("SELECT a.mode,a.idx,a.answer,a.attempt,a.first_answer,a.first_verdict,"+finalFields+" FROM studio_progress a "+reviewJoin+" WHERE a.release_id=? AND a.learner=? ORDER BY a.idx",[r.sequence,owner]);
-  const tasks=lesson.questions.flatMap((q,idx)=> (lesson.questions.length===1?["practice","homework"]:[idx<Math.ceil(lesson.questions.length/2)?"practice":"homework"]).map(mode=>({idx,mode,prompt:q.prompt})));
+  const tasks=lesson.questions.flatMap((q,idx)=>{
+    const placement=q.mode??legacyMode(idx,lesson.questions.length);
+    return (placement==="both"?["practice","homework"]:[placement]).map(mode=>({idx,mode,prompt:q.prompt}));
+  });
   if(b.action==="teach"){
     let text=lesson.body;
     try{text=field((await generate("teach","",{title:lesson.title,goal:lesson.goal,body:lesson.body})).text,3500);}catch{}
