@@ -5,8 +5,9 @@
   const url=remote?"https://slvr-zheli-lab.mh-rezaiy-vr.workers.dev/api/studio":"/api/school/studio";
   const keyName="slvr.lesson-studio.teacher.v1";
   const invite=new URLSearchParams(location.hash.slice(1)).get("class");
+  const member=new URLSearchParams(location.hash.slice(1)).get("member");
   let secret="",state,tab="lesson",selected=null,dirty=false,busy=false;
-  try {if (!invite) secret=new URLSearchParams(location.hash.slice(1)).get("member")||sessionStorage.getItem(keyName)||"";} catch {}
+  try {if (!invite) secret=member||sessionStorage.getItem(keyName)||"";} catch {}
   const errors={"question-count":"تعداد تمرین و تکلیف را مشخص کن. هر درس حداکثر ۲۰ سؤال دارد.","placement-unclear":"شمارهٔ سؤال و جایگاه آن را روشن بنویس. سؤال‌ها در فهرست بالا شماره‌گذاری شده‌اند.",session:"برای ادامه وارد حساب مدرسه شو یا کلید ورود معلم را بررسی کن.",forbidden:"اجازهٔ این عملیات را نداری.",changed:"این نسخه تغییر کرده است. آخرین نسخه را بارگیری کن و دوباره مرور کن.",invalid:"مقدارها، طول نوشته‌ها و انتخاب سؤال‌ها را بررسی کن.","questions-needed":"دست‌کم یک سؤال از بانک انتخاب و درس را ذخیره کن.","generation-failed":"استاد رضایی فعلاً پیش‌نویس نداد. نوشته‌هایت حفظ شده‌اند.","rate":"لطفاً کمی بعد دوباره تلاش کن."};
   function el(tag,text){const n=document.createElement(tag);if(text)n.textContent=text;return n;}
   function button(text,run,primary=false){
@@ -35,16 +36,33 @@
   async function load(){state=await api({action:"list"});dirty=false;render();}
   function start(){
     root.replaceChildren();
-    const s=section("ورود به کارگاه");root.append(s);
-    if(!remote){const a=el("a","ورود از پنل مدرسه");a.href="panel.html";s.append(a);return;}
-    if(invite){s.append(el("p","دعوت کلاس در دسترس نیست یا اتصال برقرار نشد."),button("تلاش دوباره",load));return;}
-    const name=field(s,"نام کلاس جدید","",false,90);
-    s.append(button("ساخت فضای خصوصی معلم",async()=>{
-      const v=await api({action:"create-workspace",name:name.value});remember(v.secret);await load();
+    if(!remote || invite || member){
+      const s=section("ورود به کارگاه");root.append(s);
+      if(!remote){const a=el("a","ورود از پنل مدرسه");a.href="panel.html";s.append(a);}
+      else s.append(el("p","پیوند کلاس در دسترس نیست یا اتصال برقرار نشد."),button("تلاش دوباره",load));
+      return;
+    }
+    const grid=el("div");grid.className="studio-entry";
+    function entry(title,description,label,max,caption,submit,primary){
+      const card=section(title);card.append(el("p",description));
+      const form=el("form"),input=field(form,label,"",false,max);
+      input.required=true;
+      if(!primary){input.type="password";input.autocomplete="off";input.spellcheck=false;}
+      const action=el("button",caption);action.type="submit";
+      if(primary)action.className="primary";
+      form.append(action);
+      form.onsubmit=e=>{e.preventDefault();void act(()=>submit(input.value.trim()));};
+      card.append(form);grid.append(card);
+    }
+    entry("ساخت فضای تازه","اگر اولین بار است وارد کارگاه می‌شوی، یک کلاس بساز.","نام کلاس جدید",90,"ساخت فضای خصوصی معلم",async name=>{
+      const v=await api({action:"create-workspace",name});remember(v.secret);await load();
       notice.textContent="کلاس آماده شد. کلید ورود را از «دسترسی کلاس» برای بازگشت نگه دار.";
-    },true));
-    const input=field(s,"کلید ورود به فضای قبلی");input.type="password";
-    s.append(button("ورود معلم",async()=>{remember(input.value.trim());await load();}));
+    },true);
+    entry("ورود با کلید قبلی","برای باز کردن کلاس‌ها و پیش‌نویس‌هایت، کلید خصوصی معلم را وارد کن.","کلید ورود معلم",128,"ورود به فضای قبلی",async key=>{
+      remember(key);
+      try{await load();}catch(error){remember("");throw error;}
+    },false);
+    root.append(grid);
   }
   function remember(v){secret=v;try{if(v)sessionStorage.setItem(keyName,v);else sessionStorage.removeItem(keyName);}catch{}}
   function access(){
