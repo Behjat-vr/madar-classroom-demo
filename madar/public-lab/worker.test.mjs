@@ -149,6 +149,14 @@ test("public studio Durable Object runs prepare-pack and publish-pack and forwar
   const pJournal = await (await callDO({action:"call-tool",tool:"get_pedagogical_journal",args:{}},member.parent)).json();
   assert.ok(pJournal.notes.some(n => n.kind === "family-tip"));
 
+  // بررسی قابلیت‌های فاز ۱ ادیتور روی Durable Object (تاریخچهٔ انتشار، تکثیر و بایگانی ایمن)
+  const relHistory = await (await callDO({action:"list-releases",classId},teacherToken)).json();
+  assert.equal(relHistory.releases.length,1);
+  const dupQ = await (await callDO({action:"duplicate",id:"q1",newId:"q1-copy"},teacherToken)).json();
+  assert.equal(dupQ.id,"q1-copy");
+  const archQ = await (await callDO({action:"archive",id:"q1-copy"},teacherToken)).json();
+  assert.equal(archQ.archived,true);
+
   // بررسی مسیر /api/tutor/conversation روی Worker با توکن معلم (اجرای ابزار بدون مصرف سهمیهٔ AI)
   let aiCalled = false;
   const workerEnv = {

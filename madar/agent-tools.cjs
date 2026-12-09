@@ -170,6 +170,14 @@ const toolDefinitions = [
     description:"مشاهدهٔ دفترچهٔ تربیتی و یادداشت‌های رشد با رعایت دقیق حریم هر نقش (دانش‌آموز: تشویق و عادت خود؛ والد: فرزند متصل + راهنمای خانه؛ معلم: کلاس خود + ارجاع‌های باز).",
     inputSchema:{classId:"string (optional, teacher only)"},
     errors:["403 forbidden"]
+  },
+  {
+    name:"list_lesson_releases",
+    allowedRoles:["teacher"],
+    mutates:"read-only",
+    description:"مشاهدهٔ تاریخچهٔ نسخه‌های منتشرشدهٔ یک درس یا کلاس (برای مقایسه و بازگردانی بدون تخریب نسخه‌های قبلی).",
+    inputSchema:{lesson:"string (optional)",classId:"string (optional)"},
+    errors:["400 invalid","403 forbidden"]
   }
 ];
 
@@ -232,6 +240,9 @@ async function dispatchTool(db,actor,toolName,rawArgs,generate) {
   }
   if (toolName === "record_teacher_review") {
     return studio(db,actor,{...args,action:"review"},generate);
+  }
+  if (toolName === "list_lesson_releases") {
+    return studio(db,actor,{...args,action:"list-releases"},generate);
   }
   if (toolName === "get_approved_lesson_context") {
     const {releaseRow,packRow} = await resolveActorRelease(db,actor,args);
@@ -360,7 +371,14 @@ async function dispatchTool(db,actor,toolName,rawArgs,generate) {
       );
       return {role:"student",results:rows,summary:summarizeReport(rows)};
     }
-    const rows = await studio(db,actor,{action:"report"},generate);
+    const rows = await studio(db,actor,{
+      action:"report",
+      ...(args.classId !== undefined ? {classId:args.classId} : {}),
+      ...(args.release !== undefined ? {release:args.release} : {}),
+      ...(args.learner !== undefined ? {learner:args.learner} : {}),
+      ...(args.mode !== undefined ? {mode:args.mode} : {}),
+      ...(args.onlyNeedsReview === true ? {onlyNeedsReview:true} : {})
+    },generate);
     return {role:actor.role,results:rows,summary:summarizeReport(rows)};
   }
   if (toolName === "escalate_to_human") {

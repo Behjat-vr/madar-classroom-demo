@@ -15,7 +15,30 @@ function legacyMode(index,length){
 }
 function validate(kind,data) {
   requireValue(data && typeof data==="object");
-  if (kind==="question") return {prompt:field(data.prompt,550),answer:field(data.answer,550)};
+  if (kind==="question") {
+    const out = {prompt:field(data.prompt,550),answer:field(data.answer,550)};
+    if (data.type !== undefined) {
+      requireValue(["short-answer","mcq","fill-blank"].includes(data.type));
+      out.type = data.type;
+    }
+    if (data.options !== undefined || out.type === "mcq") {
+      requireValue(Array.isArray(data.options) && data.options.length >= 2 && data.options.length <= 6);
+      out.options = data.options.map(opt => field(opt,160));
+    }
+    if (data.difficulty !== undefined) {
+      requireValue(Number.isInteger(data.difficulty) && data.difficulty >= 1 && data.difficulty <= 3);
+      out.difficulty = data.difficulty;
+    }
+    if (data.tags !== undefined) {
+      requireValue(Array.isArray(data.tags) && data.tags.length <= 8);
+      out.tags = [...new Set(data.tags.map(t => field(t,40)))];
+    }
+    if (data.points !== undefined) {
+      requireValue(Number.isInteger(data.points) && data.points >= 1 && data.points <= 20);
+      out.points = data.points;
+    }
+    return out;
+  }
   requireValue(kind==="lesson");
   const refs=data.questions || [];
   requireValue(Array.isArray(refs) && refs.length<=20 && new Set(refs).size===refs.length);
@@ -225,10 +248,131 @@ async function studio(db,actor,b,generate) {
   }
   requireValue(role==="teacher","forbidden",403);
   if(b.action==="list") {
-    const rows=await db.all("SELECT id,kind,rev,content FROM studio_items WHERE owner=? ORDER BY rowid DESC",[owner]);
+    const rows=await db.all("SELECT i.id,i.kind,i.rev,i.content,a.archived_at FROM studio_items i LEFT JOIN studio_archives a ON a.owner=i.owner AND a.id=i.id WHERE i.owner=? ORDER BY i.rowid DESC",[owner]);
     const published=await db.all("SELECT class_id,lesson,MAX(approved_at) AS time FROM studio_releases WHERE owner=? GROUP BY class_id,lesson",[owner]);
     const packRows=await db.all("SELECT id,release_id,class_id,status,title,signature,content,created_at,approved_at FROM studio_packs WHERE owner=? ORDER BY created_at DESC, rowid DESC",[owner]);
-    return {role,classes,items:rows.map(r=>({...JSON.parse(r.content),id:r.id,kind:r.kind,rev:r.rev})),published,packs:packRows.map(p=>formatPackForRole(p,"teacher"))};
+    const includeArchived = b.includeArchived === true;
+    const search = typeof b.search === "string" && b.search.trim() ? normalizedAnswer(b.search) : "";
+    const tagFilter = typeof b.tag === "string" && b.tag.trim() ? normalizedAnswer(b.tag) : "";
+    const diffFilter = Number.isInteger(b.difficulty) && b.difficulty >= 1 && b.difficulty <= 3 ? b.difficulty : null;
+    const items = rows.map(r => ({...JSON.parse(r.content),id:r.id,kind:r.kind,rev:r.rev,archivedAt:r.archived_at || null})).filter(it => {
+      if (!includeArchived && it.archivedAt) return false;
+      if (diffFilter !== null && it.difficulty !== diffFilter) return false;
+      if (tagFilter && !(Array.isArray(it.tags) && it.tags.some(t => normalizedAnswer(t) === tagFilter))) return false;
+      if (search) {
+        const hay = normalizedAnswer([it.title,it.goal,it.prompt,...(Array.isArray(it.tags)?it.tags:[])].filter(Boolean).join(" "));
+        if (!hay.includes(search)) return false;
+      }
+      return true;
+    });
+    return {role,classes,items,published,packs:packRows.map(p=>formatPackForRole(p,"teacher"))};
+  }
+  if(b.action==="archive") {
+    const itemId = id(b.id);
+    const [existing] = await db.all("SELECT id,kind FROM studio_items WHERE owner=? AND id=?",[owner,itemId]);
+    requireValue(existing,"missing",404);
+    const now = Date.now();
+    await db.run("INSERT OR REPLACE INTO studio_archives(owner,id,archived_at) VALUES(?,?,?)",[owner,itemId,now]);
+    return {id:itemId,kind:existing.kind,archived:true,archivedAt:now};
+  }
+  if(b.action==="restore") {
+    const itemId = id(b.id);
+    const [existing] = await db.all("SELECT id,kind FROM studio_items WHERE owner=? AND id=?",[owner,itemId]);
+    requireValue(existing,"missing",404);
+    await db.run("DELETE FROM studio_archives WHERE owner=? AND id=?",[owner,itemId]);
+    return {id:itemId,kind:existing.kind,archived:false,archivedAt:null};
+  }
+  if(b.action==="duplicate") {
+    const sourceId = id(b.id);
+    const [existing] = await db.all("SELECT id,kind,content FROM studio_items WHERE owner=? AND id=?",[owner,sourceId]);
+    requireValue(existing,"missing",404);
+    const copyId = b.newId ? id(b.newId) : ("copy-" + Date.now().toString(36) + "-" + Math.abs(Math.floor(Math.random() * 1e6)).toString(36));
+    const parsed = JSON.parse(existing.content);
+    const suffix = " (کپی)";
+    if (existing.kind === "lesson") {
+      parsed.title = (parsed.title.length + suffix.length <= 120 ? parsed.title : parsed.title.slice(0,120 - suffix.length)) + suffix;
+    } else {
+      parsed.prompt = (parsed.prompt.length + suffix.length <= 550 ? parsed.prompt : parsed.prompt.slice(0,550 - suffix.length)) + suffix;
+    }
+    const content = validate(existing.kind,parsed);
+    const changed = await db.run("INSERT OR IGNORE INTO studio_items VALUES(?,?,?,1,?)",[owner,copyId,existing.kind,JSON.stringify(content)]);
+    requireValue(changed,"changed",409);
+    return {id:copyId,kind:existing.kind,rev:1,content};
+  }
+  if(b.action==="list-releases") {
+    const clauses = ["owner=?"];
+    const params = [owner];
+    if (b.lesson !== undefined && b.lesson !== null && String(b.lesson).trim() !== "") {
+      clauses.push("lesson=?");
+      params.push(id(b.lesson));
+    }
+    if (b.classId !== undefined && b.classId !== null && String(b.classId).trim() !== "") {
+      const targetClass = String(b.classId);
+      requireValue(rooms.includes(targetClass),"forbidden",403);
+      clauses.push("class_id=?");
+      params.push(targetClass);
+    }
+    const rows = await db.all(
+      "SELECT sequence,class_id,lesson,signature,content,approved_at FROM studio_releases WHERE " + clauses.join(" AND ") + " ORDER BY sequence DESC LIMIT 50",
+      params
+    );
+    return {
+      releases:rows.map(r => {
+        const snapshot = JSON.parse(r.content);
+        return {
+          release:r.sequence,
+          classId:r.class_id,
+          lesson:r.lesson,
+          title:snapshot.title,
+          goal:snapshot.goal,
+          questionCount:Array.isArray(snapshot.questions) ? snapshot.questions.length : 0,
+          approvedAt:r.approved_at,
+          signature:r.signature,
+          snapshot
+        };
+      })
+    };
+  }
+  if(b.action==="restore-draft") {
+    requireValue(Number.isSafeInteger(b.release) && b.release > 0,"invalid",400);
+    const [rel] = await db.all("SELECT * FROM studio_releases WHERE sequence=? AND owner=?",[b.release,owner]);
+    requireValue(rel,"release-not-found",404);
+    const snapshot = JSON.parse(rel.content);
+    const draftId = b.newId ? id(b.newId) : ("restored-" + rel.sequence + "-" + Date.now().toString(36));
+    const prefix = "بازگردانی نسخه #" + rel.sequence + " · ";
+    const restoredTitle = (prefix.length + snapshot.title.length <= 120) ? (prefix + snapshot.title) : (prefix + snapshot.title).slice(0,120);
+    const qRows = await db.all("SELECT id,content FROM studio_items WHERE owner=? AND kind='question'",[owner]);
+    const questionIds = [];
+    const modes = [];
+    const createdQuestions = [];
+    const stamp = Date.now().toString(36);
+    for (let i = 0; i < snapshot.questions.length; i++) {
+      const sq = snapshot.questions[i];
+      const qClean = validate("question",sq);
+      const qJson = JSON.stringify(qClean);
+      const match = qRows.find(r => r.content === qJson);
+      if (match) {
+        questionIds.push(match.id);
+      } else {
+        const qId = "rq-" + rel.sequence + "-" + i + "-" + stamp;
+        createdQuestions.push({id:qId,content:qJson});
+        questionIds.push(qId);
+      }
+      modes.push(sq.mode || legacyMode(i,snapshot.questions.length));
+    }
+    const lessonContent = validate("lesson",{
+      title:restoredTitle,
+      goal:snapshot.goal,
+      body:snapshot.body,
+      questions:questionIds,
+      modes
+    });
+    for (const cq of createdQuestions) {
+      await db.run("INSERT OR IGNORE INTO studio_items VALUES(?,?,'question',1,?)",[owner,cq.id,cq.content]);
+    }
+    const changed = await db.run("INSERT OR IGNORE INTO studio_items VALUES(?,?,'lesson',1,?)",[owner,draftId,JSON.stringify(lessonContent)]);
+    requireValue(changed,"changed",409);
+    return {id:draftId,rev:1,fromRelease:rel.sequence,title:lessonContent.title,questionCount:questionIds.length};
   }
   if(b.action==="prepare-pack") {
     const counts = parsePackCounts(b);
@@ -391,8 +535,49 @@ async function learning(db,actor,b,generate){
     requireValue(role==="teacher" || role==="parent","forbidden",403);
     const ids=role==="parent"?actor.children:rooms;
     if(!ids?.length)return [];
-    const scope=(role==="parent"?"a.learner":"r.class_id")+" IN ("+ids.map(()=>"?").join(",")+")";
-    return db.all("SELECT a.release_id,a.learner,a.name,a.mode,a.idx,a.answer,a.answered_at,a.first_answer,a.first_verdict,a.attempt,"+finalFields+",json_extract(r.content,'$.title') AS title,json_extract(r.content,'$.questions['||a.idx||'].prompt') AS prompt FROM studio_progress a "+reviewJoin+" JOIN studio_releases r ON a.release_id=r.sequence WHERE "+scope+(role==="teacher"?" AND r.owner=?":"")+" ORDER BY answered_at DESC",role==="parent"?ids:[...ids,owner]);
+    const clauses = [];
+    const params = [];
+    if (role === "parent") {
+      if (b.learner !== undefined && b.learner !== null && String(b.learner).trim() !== "") {
+        const targetChild = String(b.learner).trim();
+        requireValue(ids.includes(targetChild),"forbidden",403);
+        clauses.push("a.learner=?");
+        params.push(targetChild);
+      } else {
+        clauses.push("a.learner IN (" + ids.map(() => "?").join(",") + ")");
+        params.push(...ids);
+      }
+    } else {
+      if (b.classId !== undefined && b.classId !== null && String(b.classId).trim() !== "") {
+        const targetClass = String(b.classId).trim();
+        requireValue(rooms.includes(targetClass),"forbidden",403);
+        clauses.push("r.class_id=?");
+        params.push(targetClass);
+      } else {
+        clauses.push("r.class_id IN (" + ids.map(() => "?").join(",") + ")");
+        params.push(...ids);
+      }
+      clauses.push("r.owner=?");
+      params.push(owner);
+      if (b.learner !== undefined && b.learner !== null && String(b.learner).trim() !== "") {
+        clauses.push("a.learner=?");
+        params.push(String(b.learner).trim());
+      }
+    }
+    if (b.release !== undefined && b.release !== null) {
+      requireValue(Number.isSafeInteger(b.release) && b.release > 0,"invalid",400);
+      clauses.push("a.release_id=?");
+      params.push(b.release);
+    }
+    if (b.mode !== undefined && b.mode !== null && String(b.mode).trim() !== "") {
+      requireValue(["practice","homework"].includes(b.mode),"invalid",400);
+      clauses.push("a.mode=?");
+      params.push(b.mode);
+    }
+    if (b.onlyNeedsReview === true) {
+      clauses.push("COALESCE(v.verdict,a.verdict)='review'");
+    }
+    return db.all("SELECT a.release_id,a.learner,a.name,a.mode,a.idx,a.answer,a.answered_at,a.first_answer,a.first_verdict,a.attempt,"+finalFields+",json_extract(r.content,'$.title') AS title,json_extract(r.content,'$.questions['||a.idx||'].prompt') AS prompt FROM studio_progress a "+reviewJoin+" JOIN studio_releases r ON a.release_id=r.sequence WHERE "+clauses.join(" AND ")+" ORDER BY answered_at DESC",params);
   }
   let activePack = null;
   let releaseSeq = b.release;
