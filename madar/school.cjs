@@ -107,7 +107,7 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
     if (user.role === "teacher") return {
       user,
       classes:sql("SELECT id,name FROM classes WHERE teacher_id=?").all(user.id),
-      roster:sql("SELECT c.name AS className,u.name AS student FROM enrollment e JOIN classes c ON c.id=e.class_id JOIN users u ON u.id=e.student_id WHERE c.teacher_id=? ORDER BY c.id,u.name").all(user.id),
+      roster:sql("SELECT c.name AS className,u.name AS student,u.id AS studentId FROM enrollment e JOIN classes c ON c.id=e.class_id JOIN users u ON u.id=e.student_id WHERE c.teacher_id=? AND u.active=1 ORDER BY c.id,u.name").all(user.id),
       tasks:sql(visibleDeliveries+" WHERE c.teacher_id=? ORDER BY t.id DESC,u.name").all(user.id)
     };
     if (user.role === "parent") return {
