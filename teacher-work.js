@@ -9,7 +9,29 @@ function mountTeacherWork(root, tell, selectWork) {
   desk.className = "teacher-work";
   desk.setAttribute("aria-label","تمرین و تکلیف استاد رضایی");
   root.append(desk);
-  let practice = null, homework = null, current = null, round = 0, skill = 0, locked = false, volatile = false, onBoard = false;
+  let practice = null, homework = null, current = null, round = 0, skill = 0, locked = false, volatile = false, onBoard = false, sessionRole = null;
+  const isStaticDemo = document.body?.hasAttribute("data-static-demo") || location.hostname.endsWith(".github.io") || location.protocol === "file:";
+  if (!isStaticDemo) {
+    fetch("/api/school/agent-tools",{credentials:"same-origin",cache:"no-store"})
+      .then(r => r.ok ? r.json() : null)
+      .then(v => { if (v && typeof v.role === "string") { sessionRole = v.role; draw(); } })
+      .catch(() => {});
+  }
+  function canEditLabSettings() {
+    return sessionRole !== "student" && sessionRole !== "parent";
+  }
+  async function runSchoolTool(tool,args) {
+    try {
+      const r = await fetch("/api/school/agent-tools",{
+        method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",cache:"no-store",
+        body:JSON.stringify({tool,args})
+      });
+      const v = await r.json();
+      if (!r.ok) { tell(v.details?.message || "اجرای این ابزار در نشست فعلی ممکن نشد."); return; }
+      if (tool === "set_learning_habit_or_break") tell(v.supportiveMessage + " (بدون اثر روی نمره)");
+      else if (tool === "plan_spaced_review") tell(v.summary);
+    } catch { tell("اتصال به سرور مدرسه برقرار نشد."); }
+  }
   function read() {
     try {
       const raw = localStorage.getItem(key);
@@ -69,13 +91,13 @@ function mountTeacherWork(root, tell, selectWork) {
     if (validSettings(saved)) settings = saved;
   } catch { /* Defaults also work when storage is unavailable. */ }
   function configure(next) {
-    if (locked || !validSettings(next)) return;
+    if (locked || !canEditLabSettings() || !validSettings(next)) return;
     settings={count:next.count,days:next.days,hints:next.hints};
     try {localStorage.setItem(settingsKey,JSON.stringify(settings));} catch {volatile=true;}
     draw();tell("تنظیمات آزمایشگاه اعمال شد.");
   }
   function revise(count,days) {
-    if (locked || !validSettings({count,days,hints:true})) return;
+    if (locked || !canEditLabSettings() || !validSettings({count,days,hints:true})) return;
     return changeHomework(latest=>{
       if (!latest || latest.phase!=="homework" || latest.assignment.submitted) {tell("برای ویرایش، یک تکلیف باز لازم است.");return latest;}
       if (count<=latest.position) {tell("تعداد سؤال باید از تعداد پاسخ‌های ثبت‌شده بیشتر باشد.");return latest;}
@@ -85,6 +107,21 @@ function mountTeacherWork(root, tell, selectWork) {
   }
   function editor() {
     const details = node("details");
+    if (!canEditLabSettings()) {
+      details.append(node("summary","ابزارهای یادگیری من"));
+      const row = node("div"); row.className = "teacher-work-actions";
+      if (sessionRole === "student") {
+        row.append(
+          button("برنامهٔ مرور امروز",() => void runSchoolTool("plan_spaced_review",{})),
+          button("خسته‌ام / وقفهٔ کوتاه",() => void runSchoolTool("set_learning_habit_or_break",{mood:"tired"}))
+        );
+      }
+      const studio = node("a",sessionRole === "parent" ? "گزارش فرزند و توصیه‌های معلم" : "درس‌ها و بسته‌های رسمی کلاس من");
+      studio.href = "lesson-studio.html";
+      row.append(studio);
+      details.append(row);
+      return details;
+    }
     details.append(node("summary","ویرایشگر آزمایشگاه"));
     function number(label,maximum,value) {
       const field = node("input");
@@ -219,17 +256,19 @@ function mountTeacherWork(root, tell, selectWork) {
     select.onchange = () => { skill = Number(select.value); };
     toolbar.append(select,button("تمرین بده",() => task("exercise",skill)),button(homework && !homework.assignment.submitted ? "ادامهٔ تکلیف" : "تکلیف بده",() => task("homework",skill)));
     const edit=editor();
-    const tools=node("div"); tools.className="teacher-work-actions"; edit.append(tools);
-    tools.append(button("افزودن تمرین",()=>task("exercise",skill)),button("افزودن یا بازکردن تکلیف",()=>task("homework",skill)));
-    const topicSelect=select.cloneNode(true);topicSelect.value=select.value;
-    topicSelect.onchange=()=>{skill=Number(topicSelect.value);select.value=topicSelect.value;};
-    select.onchange=()=>{skill=Number(select.value);topicSelect.value=select.value;};
-    tools.prepend(topicSelect);
-    if (activeState() && board()) tools.append(button("راهنمای فعالیت",()=>handle("",true),!settings.hints));
-    if (homework && homework.phase==="done" && !homework.assignment.submitted) tools.append(button("تحویل از ویرایشگر",submit));
-    if (document.getElementById("lab-skill")) {
-      for (const [mode,title] of [["practice","بازکردن تختهٔ تمرین"],["assessment","شروع سنجش مستقل"]]) {
-        tools.append(button(title,()=>openBoard(mode,skill)));
+    if (canEditLabSettings()) {
+      const tools=node("div"); tools.className="teacher-work-actions"; edit.append(tools);
+      tools.append(button("افزودن تمرین",()=>task("exercise",skill)),button("افزودن یا بازکردن تکلیف",()=>task("homework",skill)));
+      const topicSelect=select.cloneNode(true);topicSelect.value=select.value;
+      topicSelect.onchange=()=>{skill=Number(topicSelect.value);select.value=topicSelect.value;};
+      select.onchange=()=>{skill=Number(select.value);topicSelect.value=select.value;};
+      tools.prepend(topicSelect);
+      if (activeState() && board()) tools.append(button("راهنمای فعالیت",()=>handle("",true),!settings.hints));
+      if (homework && homework.phase==="done" && !homework.assignment.submitted) tools.append(button("تحویل از ویرایشگر",submit));
+      if (document.getElementById("lab-skill")) {
+        for (const [mode,title] of [["practice","بازکردن تختهٔ تمرین"],["assessment","شروع سنجش مستقل"]]) {
+          tools.append(button(title,()=>openBoard(mode,skill)));
+        }
       }
     }
     desk.replaceChildren(toolbar,edit);
