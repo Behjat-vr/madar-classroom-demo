@@ -474,8 +474,22 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
         return json(res,201,{classId:cid,role:"student",count,expiresAt,invites:codes});
       }
       if (route === "agent-tools" && get) {
-        const {listToolsForRole} = require("./agent-tools.cjs");
-        return json(res,200,{role:user.role,tools:listToolsForRole(user.role)});
+        const {listToolsForRole,toOpenAITools} = require("./agent-tools.cjs");
+        const tools = url.searchParams.get("format") === "openai" ? toOpenAITools(user.role) : listToolsForRole(user.role);
+        return json(res,200,{role:user.role,tools});
+      }
+      if (route === "agent-tools/confirm" && post) {
+        checkRate("tools",String(user.id),120);
+        const {confirmToolAction} = require("./agent-tools.cjs");
+        const out = await confirmToolAction(studioDB,studioActorFor(user),body.confirmToken,generateLesson);
+        audit("confirm-tool",{actorId:user.id,tool:out.tool});
+        return json(res,200,out);
+      }
+      if (route === "telemetry" && get) {
+        need(user.role === "admin" || user.role === "teacher","forbidden",403);
+        const {getToolTelemetry} = require("./agent-tools.cjs");
+        const rawLimit = Number(url.searchParams.get("limit") || 200);
+        return json(res,200,await getToolTelemetry(studioDB,{limit:rawLimit}));
       }
       if (route === "agent-tools" && post) {
         checkRate("tools",String(user.id),120);
@@ -589,6 +603,14 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
       void sendSafetyAlert({escalationId:out.escalationId,classId:out.classId,category:out.category,timestamp:out.createdAt});
     }
     return out;
+  };
+  school.learnerMemory = async req => {
+    const user = currentUser(req);
+    if (!user || user.role !== "student") return "";
+    const row = sql("SELECT answers FROM intake_profiles WHERE user_id=?").get(user.id);
+    const answers = row ? (() => { try { return JSON.parse(row.answers); } catch { return []; } })() : [];
+    const {buildLearnerMemoryPrompt} = require("./agent-tools.cjs");
+    return buildLearnerMemoryPrompt(studioDB,studioActorFor(user),answers);
   };
   school.health = () => {
     try { return sql("SELECT 1 AS ok").get()?.ok === 1; } catch { return false; }

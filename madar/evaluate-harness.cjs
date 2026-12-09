@@ -203,6 +203,7 @@ async function main() {
     const refLeak = await api("/api/school/agent-tools", {tool: "get_approved_lesson_context", args: {release: 1}}, sCookie);
     record("security", "reference_answers_hidden_from_student", refLeak.status === 200 && refLeak.data.questions.every(q => q.answer === undefined));
 
+    const telemetryRes = await api("/api/school/telemetry?limit=200", undefined, tCookie);
     const sortedMs = [...latencies].sort((a, b) => a - b);
     const summary = {
       timestamp: new Date().toISOString(),
@@ -215,6 +216,7 @@ async function main() {
         liveModelCalls: modelCalls,
         zeroModelRatio: `${Math.round((deterministicCalls / Math.max(1, deterministicCalls + modelCalls)) * 100)}%`
       },
+      telemetry: telemetryRes.status === 200 ? telemetryRes.data : null,
       categories
     };
 

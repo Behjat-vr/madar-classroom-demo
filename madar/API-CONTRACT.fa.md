@@ -32,14 +32,20 @@
 
 ---
 
-## ۳. هارنس ۲۰ ابزارهٔ استاد رضایی (سرور مدرسه + Cloudflare Worker)
+## ۳. هارنس ۲۰ ابزارهٔ استاد رضایی (نسخهٔ ۲ — سرور مدرسه + Cloudflare Worker)
 
 - **فهرست ابزارهای مجاز نقش جاری:**
-  - سرور مدرسه: `GET /api/school/agent-tools`
-  - Cloudflare Worker: `POST /api/studio` یا `POST /api/public-studio` با `{"action":"list-tools"}`
+  - سرور مدرسه: `GET /api/school/agent-tools` (و `?format=openai` برای خروجی استاندارد JSON Schema / Function Calling)
+  - Cloudflare Worker: `POST /api/studio` یا `POST /api/public-studio` با `{"action":"list-tools","format":"openai"}`
 - **اجرای ابزار:**
   - سرور مدرسه: `POST /api/school/agent-tools` با `{"tool":"<name>","args":{...}}`
   - Cloudflare Worker: `POST /api/studio` یا `POST /api/public-studio` با `{"action":"call-tool","tool":"<name>","args":{...}}`
+- **تأیید دو-مرحله‌ای ابزارهای حساس (`Human-in-the-Loop`):**
+  - سرور مدرسه: `POST /api/school/agent-tools/confirm` با `{"confirmToken":"cfm-..."}`
+  - Cloudflare Worker: `POST /api/studio` با `{"action":"confirm-tool","confirmToken":"cfm-..."}`
+- **تله‌متری ناشناس اجرای ابزارها (فقط `teacher` و `admin`):**
+  - سرور مدرسه: `GET /api/school/telemetry?limit=200`
+  - Cloudflare Worker: `POST /api/studio` با `{"action":"telemetry","limit":200}`
 
 | # | نام ابزار | نقش مجاز | کارکرد |
 | :-: | :--- | :--- | :--- |

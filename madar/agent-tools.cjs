@@ -197,8 +197,186 @@ const toolDefinitions = [
   }
 ];
 
+const sensitiveTools = new Set(["publish_lesson_pack","record_teacher_review","resolve_escalation","share_family_guidance"]);
+
+function parseFieldSpec(rawSpec) {
+  if (typeof rawSpec !== "string") {
+    return {schema:{type:"object"},optional:false};
+  }
+  const optional = /\boptional\b/i.test(rawSpec);
+  const enumParts = rawSpec.split("|").map(s => s.trim()).filter(Boolean);
+  if (enumParts.length >= 2 && enumParts.every(p => /^[a-z0-9_-]+$/i.test(p.replace(/\s*\(.*\)$/,"")))) {
+    return {
+      schema:{type:"string",enum:enumParts.map(p => p.replace(/\s*\(.*\)$/,""))},
+      optional
+    };
+  }
+  const lower = rawSpec.toLowerCase();
+  if (lower.startsWith("boolean")) return {schema:{type:"boolean"},optional};
+  if (lower.startsWith("number") || lower.startsWith("integer")) return {schema:{type:"integer"},optional};
+  if (lower.startsWith("object")) return {schema:{type:"object"},optional};
+  if (lower.startsWith("array")) return {schema:{type:"array"},optional};
+  return {schema:{type:"string"},optional};
+}
+
+function toJsonSchema(def) {
+  const properties = {};
+  const required = [];
+  for (const [key,rawSpec] of Object.entries(def.inputSchema || {})) {
+    const {schema,optional} = parseFieldSpec(rawSpec);
+    properties[key] = schema;
+    if (!optional) required.push(key);
+  }
+  return {type:"object",properties,required,additionalProperties:false};
+}
+
+function toOpenAITools(role) {
+  return listToolsForRole(role).map(def => ({
+    type:"function",
+    function:{
+      name:def.name,
+      description:def.description,
+      parameters:toJsonSchema(def)
+    }
+  }));
+}
+
+function validateToolArgs(def,rawArgs) {
+  requireValue(rawArgs === undefined || (rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs)),"invalid",400);
+  const args = rawArgs || {};
+  const schema = toJsonSchema(def);
+  for (const [key,val] of Object.entries(args)) {
+    if (val === undefined || val === null) continue;
+    const prop = schema.properties[key];
+    if (!prop) continue;
+    if (prop.type === "boolean") requireValue(typeof val === "boolean","invalid",400);
+    else if (prop.type === "integer") requireValue(typeof val === "number" && Number.isInteger(val),"invalid",400);
+    else if (prop.type === "string") {
+      requireValue(typeof val === "string" || typeof val === "number","invalid",400);
+      if (prop.enum) requireValue(prop.enum.includes(String(val)),"invalid",400);
+    } else if (prop.type === "object") requireValue(typeof val === "object" && !Array.isArray(val),"invalid",400);
+    else if (prop.type === "array") requireValue(Array.isArray(val),"invalid",400);
+  }
+  return args;
+}
+
 function listToolsForRole(role) {
-  return toolDefinitions.filter(t => t.allowedRoles.includes(role));
+  return toolDefinitions
+    .filter(t => t.allowedRoles.includes(role))
+    .map(t => ({...t,requiresConfirmation:sensitiveTools.has(t.name)}));
+}
+
+async function recordToolTrace(db,{tool,role,status,source,guarded,durationMs}) {
+  try {
+    const traceId = "tr-" + Date.now().toString(36) + "-" + Math.abs(Math.floor(Math.random() * 1e6)).toString(36);
+    await db.run(
+      "INSERT INTO studio_tool_traces(id,tool,role,status,source,guarded,duration_ms,created_at) VALUES(?,?,?,?,?,?,?,?)",
+      [traceId,tool,role,status,source || "deterministic",guarded || null,Math.max(0,Math.round(durationMs)),Date.now()]
+    );
+  } catch { /* Telemetry must never break tool execution. */ }
+}
+
+async function getToolTelemetry(db,{limit = 200} = {}) {
+  const safeLimit = Number.isInteger(limit) && limit >= 1 ? Math.min(500,limit) : 200;
+  let rows = [];
+  try {
+    rows = await db.all(
+      "SELECT tool,role,status,source,guarded,duration_ms AS durationMs,created_at AS createdAt FROM studio_tool_traces ORDER BY created_at DESC LIMIT ?",
+      [safeLimit]
+    );
+  } catch {
+    return {totalCalls:0,errorCount:0,guardTriggerCount:0,byTool:[]};
+  }
+  const byTool = new Map();
+  let errorCount = 0, guardTriggerCount = 0;
+  for (const r of rows) {
+    if (r.status !== "ok") errorCount++;
+    if (r.guarded) guardTriggerCount++;
+    if (!byTool.has(r.tool)) byTool.set(r.tool,{tool:r.tool,calls:0,errors:0,guardTriggers:0,totalMs:0});
+    const st = byTool.get(r.tool);
+    st.calls++;
+    if (r.status !== "ok") st.errors++;
+    if (r.guarded) st.guardTriggers++;
+    st.totalMs += Number(r.durationMs) || 0;
+  }
+  return {
+    totalCalls:rows.length,
+    errorCount,
+    guardTriggerCount,
+    byTool:[...byTool.values()].map(t => ({
+      tool:t.tool,calls:t.calls,errors:t.errors,guardTriggers:t.guardTriggers,
+      avgDurationMs:t.calls ? Math.round(t.totalMs / t.calls) : 0
+    }))
+  };
+}
+
+async function proposeToolAction(db,actor,toolName,rawArgs) {
+  const def = toolDefinitions.find(t => t.name === toolName);
+  requireValue(def,"unknown-tool",404);
+  requireValue(def.allowedRoles.includes(actor.role),"forbidden",403);
+  requireValue(actor.owner,"forbidden",403);
+  const args = validateToolArgs(def,rawArgs);
+  const now = Date.now();
+  const expiresAt = now + 10 * 60_000;
+  const token = "cfm-" + (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : (now.toString(36) + "-" + Math.abs(Math.floor(Math.random() * 1e9)).toString(36)));
+  const summary = "تأیید اجرای ابزار «" + def.name + "» (" + def.description.slice(0,90) + ")";
+  await db.run(
+    "INSERT INTO studio_pending_actions(token,owner,role,tool,args,summary,created_at,expires_at,confirmed_at) VALUES(?,?,?,?,?,?,?,?,NULL)",
+    [token,String(actor.owner),actor.role,def.name,JSON.stringify(args),summary,now,expiresAt]
+  );
+  return {requiresConfirmation:true,confirmToken:token,tool:def.name,args,summary,expiresAt};
+}
+
+async function confirmToolAction(db,actor,confirmToken,generate) {
+  const token = field(String(confirmToken || ""),80);
+  requireValue(actor?.owner,"forbidden",403);
+  const [pending] = await db.all("SELECT * FROM studio_pending_actions WHERE token=?",[token]);
+  requireValue(pending,"missing",404);
+  requireValue(pending.owner === String(actor.owner) && pending.role === actor.role,"forbidden",403);
+  const now = Date.now();
+  requireValue(pending.confirmed_at === null,"already-confirmed",409,{message:"این عملیات قبلاً تأیید و اجرا شده است."});
+  requireValue(pending.expires_at > now,"expired",410,{message:"مهلت تأیید این پیشنهاد به پایان رسیده است."});
+  const claimed = await db.run(
+    "UPDATE studio_pending_actions SET confirmed_at=? WHERE token=? AND owner=? AND confirmed_at IS NULL AND expires_at>?",
+    [now,token,String(actor.owner),now]
+  );
+  requireValue(claimed,"already-confirmed",409);
+  const args = JSON.parse(pending.args);
+  const result = await dispatchTool(db,actor,pending.tool,args,generate);
+  return {confirmed:true,tool:pending.tool,result};
+}
+
+async function buildLearnerMemoryPrompt(db,actor,intakeAnswers = []) {
+  if (!actor || actor.role !== "student" || !actor.owner) return "";
+  try {
+    const rooms = (actor.classes || []).map(c => String(c.id));
+    if (!rooms.length) return "";
+    const rows = await db.all(
+      "SELECT a.release_id,a.attempt,a.first_verdict,COALESCE(v.verdict,a.verdict) AS verdict,COALESCE(v.score,CASE a.verdict WHEN 'correct' THEN 20 WHEN 'partial' THEN 10 WHEN 'incorrect' THEN 0 END) AS score,json_extract(r.content,'$.title') AS title FROM studio_progress a LEFT JOIN studio_reviews v USING(release_id,learner,mode,idx) JOIN studio_releases r ON a.release_id=r.sequence WHERE a.learner=? AND r.class_id IN (" + rooms.map(() => "?").join(",") + ") ORDER BY a.answered_at DESC LIMIT 20",
+      [actor.owner,...rooms]
+    );
+    const [sc] = await db.all("SELECT COUNT(*) AS count FROM studio_scaffolds WHERE learner=?",[actor.owner]);
+    const [moodRow] = await db.all("SELECT trait FROM studio_pedagogy_notes WHERE learner=? AND kind='habit-goal' ORDER BY created_at DESC LIMIT 1",[actor.owner]);
+    const parts = [];
+    if (rows.length) {
+      const scored = rows.filter(r => typeof r.score === "number");
+      const pct = scored.length ? Math.round((scored.reduce((a,b) => a + b.score,0) / (scored.length * 20)) * 100) : null;
+      if (pct !== null) parts.push("تسلط اخیر: " + pct + "٪");
+      const struggled = rows.find(r => ["incorrect","partial"].includes(r.verdict));
+      if (struggled?.title) parts.push("نیازمند تمرین بیشتر در «" + struggled.title + "»");
+    }
+    if (Number(sc?.count || 0) > 0) parts.push("داربست استفاده‌شده: " + sc.count);
+    const moodLabels = {tired:"خسته",frustrated:"کمی کلافه",curious:"کنجکاو",calm:"آرام"};
+    if (moodRow?.trait && moodLabels[moodRow.trait]) parts.push("حال اخیر: " + moodLabels[moodRow.trait]);
+    if (Array.isArray(intakeAnswers) && intakeAnswers.length) {
+      const pref = String(intakeAnswers[1] || intakeAnswers[0] || "").trim().slice(0,60);
+      if (pref && !piiPattern.test(pref)) parts.push("ترجیح یادگیری: " + pref);
+    }
+    if (!parts.length) return "";
+    return "حافظهٔ آموزشی معتبر دانش‌آموز (فقط زمینه، بدون افشای پاسخ): " + parts.join(" · ").slice(0,260);
+  } catch {
+    return "";
+  }
 }
 
 function summarizeReport(rows) {
@@ -235,10 +413,31 @@ async function resolveActorRelease(db,actor,args) {
 }
 
 async function dispatchTool(db,actor,toolName,rawArgs,generate) {
-  const def = toolDefinitions.find(t => t.name === toolName);
-  requireValue(def,"unknown-tool",404,{message:"ابزار درخواستی در فهرست ابزارهای مجاز وجود ندارد."});
-  requireValue(def.allowedRoles.includes(actor.role),"forbidden",403);
-  const args = rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs) ? rawArgs : {};
+  const startedAt = Date.now();
+  try {
+    const def = toolDefinitions.find(t => t.name === toolName);
+    requireValue(def,"unknown-tool",404,{message:"ابزار درخواستی در فهرست ابزارهای مجاز وجود ندارد."});
+    requireValue(def.allowedRoles.includes(actor.role),"forbidden",403);
+    const args = validateToolArgs(def,rawArgs);
+    const result = await dispatchToolCore(db,actor,toolName,args,generate);
+    await recordToolTrace(db,{
+      tool:toolName,role:actor.role,status:"ok",
+      source:result?.source || "deterministic",
+      guarded:result?.guarded || null,
+      durationMs:Date.now() - startedAt
+    });
+    return result;
+  } catch (err) {
+    await recordToolTrace(db,{
+      tool:String(toolName || "unknown"),role:String(actor?.role || "unknown"),
+      status:"error:" + String(err?.message || "failed"),
+      source:"error",guarded:null,durationMs:Date.now() - startedAt
+    });
+    throw err;
+  }
+}
+
+async function dispatchToolCore(db,actor,toolName,args,generate) {
 
   if (toolName === "prepare_lesson_pack") {
     return studio(db,actor,{...args,action:"prepare-pack"},generate);
@@ -788,4 +987,17 @@ async function dispatchTool(db,actor,toolName,rawArgs,generate) {
   requireValue(false,"unknown-tool",404);
 }
 
-module.exports = {toolDefinitions,listToolsForRole,dispatchTool,guardTutorOutput,leaksReferenceAnswer};
+module.exports = {
+  toolDefinitions,
+  sensitiveTools,
+  listToolsForRole,
+  toOpenAITools,
+  validateToolArgs,
+  dispatchTool,
+  proposeToolAction,
+  confirmToolAction,
+  buildLearnerMemoryPrompt,
+  getToolTelemetry,
+  guardTutorOutput,
+  leaksReferenceAnswer
+};

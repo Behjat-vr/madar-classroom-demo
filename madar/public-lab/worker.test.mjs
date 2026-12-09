@@ -159,6 +159,12 @@ test("public studio Durable Object runs prepare-pack and publish-pack and forwar
   const mastery = await (await callDO({action:"call-tool",tool:"get_student_mastery_profile",args:{}},member.student)).json();
   assert.equal(mastery.overallMastery,100);
 
+  // بررسی هارنس نسخه ۲ روی Durable Object (قالب OpenAI JSON Schema و تله‌متری)
+  const openAiList = await (await callDO({action:"list-tools",format:"openai"},teacherToken)).json();
+  assert.equal(openAiList.tools[0].type,"function");
+  const doTelemetry = await (await callDO({action:"telemetry",limit:50},teacherToken)).json();
+  assert.ok(doTelemetry.totalCalls >= 5);
+
   // بررسی مسیر /api/tutor/conversation روی Worker با توکن معلم (اجرای ابزار بدون مصرف سهمیهٔ AI)
   let aiCalled = false;
   const workerEnv = {

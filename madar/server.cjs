@@ -8,6 +8,8 @@ const {skills,labels} = require("./dist/tutor-engine.js");
 const {childText,contactInfo,containsSecret,adult,needsAdult,conversationPrompt,boardPrompt,historyMessages,activityPrompt,activityReply,editorPrompt,studioToolPrompt,parseStudioToolIntent,parseModelToolCommand,formatToolConversationReply} = require("./conversation.cjs");
 const {createSchool} = require("./school.cjs");
 const {teachingCard,localGuide} = require("./teaching-cards.cjs");
+const {createCircuitBreaker} = require("./harness-runtime.cjs");
+const lessonBreaker = createCircuitBreaker({failureThreshold:3,cooldownMs:30_000});
 
 const envFile = path.join(__dirname, "..", ".env");
 if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
@@ -172,9 +174,10 @@ async function coach(req,res,conversation=false) {
     const history = historyMessages(rawHistory,conversation);
     const card=teachingCard(text);
     const grounding=card ? "\nنکته‌ی آموزشی مرتبط با پرسش فعلی: "+card.text : "";
+    const memoryContext = conversation && actorRole === "student" ? await school.learnerMemory(req) : "";
     const parameters = {
       model, [tokenField]:1024,
-      messages:[{role:"system",content:conversation ? [conversationPrompt,boardContext,body.activities === true ? activityPrompt + "\n" + editorPrompt(body.editor) : "",studioToolPrompt(actorRole)].filter(Boolean).join("\n") : prompt + "\n" + context + grounding}, ...history, {role:"user",content:text}]
+      messages:[{role:"system",content:conversation ? [conversationPrompt,boardContext,memoryContext,body.activities === true ? activityPrompt + "\n" + editorPrompt(body.editor) : "",studioToolPrompt(actorRole)].filter(Boolean).join("\n") : prompt + "\n" + context + grounding}, ...history, {role:"user",content:text}]
     };
     if (official || process.env.MADAR_SEND_STORE_FALSE === "1") parameters.store = false;
     let servingModel=model,completion;
@@ -294,12 +297,17 @@ async function chooseReferenceTool(view) {
 }
 async function generateLesson(kind,instruction,current) {
   const {aiMessages,decodeProposal}=require("./lesson-studio.cjs");
-  if (!configured() || Date.now()<providerRetryAt || active>=2) throw Object.assign(Error("generation-failed"),{status:503});
+  if (!configured() || Date.now()<providerRetryAt || active>=2 || !lessonBreaker.canAttempt()) throw Object.assign(Error("generation-failed"),{status:503});
   active++;
   try {
     const data=await provider("chat/completions",{model,[tokenField]:1500,messages:aiMessages(kind,instruction,current)},AbortSignal.timeout(24000));
-    return decodeProposal(data.choices?.[0]?.message?.content);
-  } catch {throw Object.assign(Error("generation-failed"),{status:503});}
+    const decoded = decodeProposal(data.choices?.[0]?.message?.content);
+    lessonBreaker.recordSuccess();
+    return decoded;
+  } catch {
+    lessonBreaker.recordFailure();
+    throw Object.assign(Error("generation-failed"),{status:503});
+  }
   finally {active--;}
 }
 const school = createSchool({origin:appOrigin,json,bodyFrom,checkModel,intakeReply,isOnline:configured,chooseReferenceTool,generateLesson});

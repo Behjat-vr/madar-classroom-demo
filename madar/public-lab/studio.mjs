@@ -3,7 +3,7 @@ import studioKit from "../lesson-studio.cjs";
 import agentTools from "../agent-tools.cjs";
 import conversationKit from "../conversation.cjs";
 const {studio,aiMessages,decodeProposal,requireValue,field}=studioKit;
-const {listToolsForRole,dispatchTool}=agentTools;
+const {listToolsForRole,toOpenAITools,dispatchTool,confirmToolAction,getToolTelemetry}=agentTools;
 const {parseStudioToolIntent,formatToolConversationReply}=conversationKit;
 
 async function digest(key) {
@@ -79,8 +79,13 @@ export class LessonStudio {
         catch{throw Object.assign(Error("generation-failed"),{status:503});}
         return decodeProposal(reply.choices?.[0]?.message?.content ?? reply.response);
       };
-      if (b.action === "list-tools") return json({role:actor.role,tools:listToolsForRole(actor.role)});
+      if (b.action === "list-tools") return json({role:actor.role,tools:b.format === "openai" ? toOpenAITools(actor.role) : listToolsForRole(actor.role)});
       if (b.action === "call-tool") return json(await dispatchTool(db,actor,b.tool,b.args,callAI));
+      if (b.action === "confirm-tool") return json(await confirmToolAction(db,actor,b.confirmToken,callAI));
+      if (b.action === "telemetry") {
+        requireValue(actor.role === "teacher","forbidden",403);
+        return json(await getToolTelemetry(db,{limit:b.limit}));
+      }
       if (b.action === "conversation-tool") {
         const cmd = parseStudioToolIntent(b.text,actor.role,b.studioContext);
         if (!cmd) return json({matched:false});
