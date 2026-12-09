@@ -287,7 +287,7 @@
       return section;
     }]);
     if(user.role==="student"){
-      options.unshift(["home","کلاس من",()=>studentHome({name:user.name,tasks:state.tasks,lessons:state.lessons||[],onWork:()=>{selected="work";render();}})]);
+      options.unshift(["home","کلاس من",()=>studentHome({name:user.name,tasks:state.tasks,lessons:state.lessons||[],onWork:()=>{selected="work";render();},onAccount:()=>{selected="security";render();},onIntake:()=>{selected="intake";render();},onLogout:()=>el("school-logout").click()})]);
     }else if(!selected && !state.intake.answers.length)selected="intake";
     const active=options.find(v=>v[0]===selected) || options[0];
     tabs.replaceChildren(...options.map(v=>{
