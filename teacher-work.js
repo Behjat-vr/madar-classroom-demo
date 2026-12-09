@@ -102,6 +102,8 @@ function mountTeacherWork(root, tell, selectWork) {
       configure(next);
     }));
     if (homework?.phase==="homework") details.append(button("اعمال تعداد و مهلت روی تکلیف باز",()=>revise(count.valueAsNumber,days.valueAsNumber)));
+    const studio=node("a","ساخت درس، بانک سؤال و انتشار برای کلاس");
+    studio.href="lesson-studio.html"; details.append(studio);
     return details;
   }
   function task(kind,chosen,count = settings.count,days = settings.days) {

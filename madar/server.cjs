@@ -247,7 +247,17 @@ async function chooseReferenceTool(view) {
     return {tool:picked,source:"مدل · "+model,latency:Date.now()-start,usage};
   }catch{return fallback();}finally{active--;}
 }
-const school = createSchool({origin:appOrigin,json,bodyFrom,checkModel,intakeReply,isOnline:configured,chooseReferenceTool});
+async function generateLesson(kind,instruction,current) {
+  const {aiMessages,decodeProposal}=require("./lesson-studio.cjs");
+  if (!configured() || Date.now()<providerRetryAt || active>=2) throw Object.assign(Error("generation-failed"),{status:503});
+  active++;
+  try {
+    const data=await provider("chat/completions",{model,[tokenField]:1500,messages:aiMessages(kind,instruction,current)},AbortSignal.timeout(24000));
+    return decodeProposal(data.choices?.[0]?.message?.content);
+  } catch {throw Object.assign(Error("generation-failed"),{status:503});}
+  finally {active--;}
+}
+const school = createSchool({origin:appOrigin,json,bodyFrom,checkModel,intakeReply,isOnline:configured,chooseReferenceTool,generateLesson});
 const server = http.createServer(async (req,res) => {
   res.setHeader("X-Content-Type-Options","nosniff");
   res.setHeader("Referrer-Policy","no-referrer");

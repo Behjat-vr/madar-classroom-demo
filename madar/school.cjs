@@ -35,7 +35,7 @@ const intakeFields = {
   parent:["دوست دارید فرزندتان در چه مهارتی پیشرفت کند؟","در گزارش فرزندتان بیشتر دنبال چه چیزی هستید؟"],
   student:["دوست داری چه چیزی یاد بگیری؟","با چه چیزی بهتر یاد می‌گیری؛ تصویر، مثال یا تمرین؟"]
 };
-function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,chooseReferenceTool}) {
+function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,chooseReferenceTool,generateLesson}) {
   const stateDir = path.resolve(process.env.MADAR_DATA_DIR || path.join(__dirname,"..",".madar"));
   fs.mkdirSync(stateDir,{recursive:true});
   const db = new DatabaseSync(path.join(stateDir,"school.sqlite"));
@@ -52,6 +52,8 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
     CREATE TABLE IF NOT EXISTS deliveries(task_id INTEGER REFERENCES tasks(id), student_id INTEGER REFERENCES users(id), due INTEGER NOT NULL, answer TEXT, submitted INTEGER, correct INTEGER, feedback TEXT NOT NULL DEFAULT '', PRIMARY KEY(task_id,student_id));
   `);
   const sql = command => db.prepare(command);
+  db.exec(require("./studio-schema.cjs").content);
+  const studioDB = {all:(q,v)=>sql(q).all(...v),run:(q,v)=>sql(q).run(...v).changes};
   const reference = require("./reference-store.cjs").referenceStore(db);
   const pendingGuidance=new Map();
   if (!sql("SELECT id FROM users WHERE role='admin'").get()) {
@@ -182,7 +184,7 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
       const route = url.pathname.slice("/api/school/".length);
       let body;
       if (post) {
-        body = await bodyFrom(req);
+        body = await bodyFrom(req,route==="studio" ? 32768 : 12000);
         need(body && typeof body === "object" && !Array.isArray(body));
       }
       if (route === "login" && post) {
@@ -199,6 +201,12 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
       }
       const user = currentUser(req);
       need(user,"session",401);
+      if (route==="studio" && post) {
+        const classes=user.role==="teacher" ? sql("SELECT id,name FROM classes WHERE teacher_id=?").all(user.id) :
+          sql("SELECT c.id,c.name FROM classes c JOIN enrollment e ON c.id=e.class_id WHERE e.student_id=?").all(user.id);
+        const actor={role:user.role,owner:String(user.id),classes};
+        return json(res,200,await require("./lesson-studio.cjs").studio(studioDB,actor,body,generateLesson));
+      }
       const fields=intakeFields[user.role];
       if (route === "reference" && (get || post)) {
         need(user.role === "student","forbidden",403);

@@ -1,0 +1,37 @@
+"use strict";
+const {test}=require("node:test");
+const assert=require("node:assert/strict");
+const {DatabaseSync}=require("node:sqlite");
+const {studio}=require("./lesson-studio.cjs");
+
+test("teacher approval freezes the reviewed lesson and question versions for one class",async()=>{
+  const sql=new DatabaseSync(":memory:");sql.exec(require("./studio-schema.cjs").content);
+  const db={all:(q,v)=>sql.prepare(q).all(...v),run:(q,v)=>sql.prepare(q).run(...v).changes};
+  const teacher={role:"teacher",owner:"t1",classes:[{id:1},{id:2}]};
+  const student={role:"student",classes:[{id:1}]};
+  const call=(b,a=teacher)=>studio(db,a,b);
+  const save=(kind,id,rev,content)=>call({action:"save",kind,id,rev,content});
+  await save("question","q",0,{prompt:"دو و سه؟",answer:"پنج"});
+  await save("lesson","l",0,{title:"جمع",goal:"ترکیب دو دسته",body:"دو دسته را کنار هم بگذار.",questions:["q"]});
+  const base={id:"l",classId:1};
+  const old=await call({action:"preview",...base});
+  const publish=signature=>({action:"publish",...base,approved:true,signature});
+  assert.equal((await call({action:"list"},student)).lessons.length,0);
+  await save("question","q",1,{prompt:"دو و چهار؟",answer:"شش"});
+  await assert.rejects(call(publish(old.signature)),{status:409});
+  await assert.rejects(save("question","q",1,{prompt:"قدیمی",answer:"قدیمی"}),{status:409});
+  const {signature}=await call({action:"preview",...base});
+  await assert.rejects(call({...publish(signature),approved:false}),{status:409});
+  await assert.rejects(call(publish(signature),student),{status:403});
+  await assert.rejects(call({...publish(signature),classId:3}),{status:403});
+  await call(publish(signature));await call(publish(signature));
+  await save("question","q",2,{prompt:"دو و پنج؟",answer:"هفت"});
+  const lessons=(await call({action:"list"},student)).lessons;
+  assert.equal(lessons.length,1);assert.deepEqual(lessons[0].questions,["دو و چهار؟"]);
+  assert(!JSON.stringify(lessons).includes("شش"));
+  assert.equal((await call({action:"list"},{...student,classes:[{id:2}]})).lessons.length,0);
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM studio_releases").get().n,1);
+  const proposal=await studio(db,teacher,{action:"assist",kind:"question",instruction:"مثال بساز"},async()=>({prompt:"مثال؟",answer:"پاسخ",approved:true}));
+  assert.deepEqual(proposal,{proposal:{prompt:"مثال؟",answer:"پاسخ"}});
+  sql.close();
+});
