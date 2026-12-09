@@ -28,7 +28,34 @@ CREATE TABLE IF NOT EXISTS studio_reviews (
  score INTEGER NOT NULL, verdict TEXT NOT NULL, feedback TEXT NOT NULL, revision INTEGER NOT NULL,
  PRIMARY KEY(release_id,learner,mode,idx)
 );
+CREATE TABLE IF NOT EXISTS studio_packs (
+ id TEXT PRIMARY KEY, release_id INTEGER NOT NULL, class_id TEXT NOT NULL,
+ owner TEXT NOT NULL, signature TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','published')),
+ title TEXT NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL, approved_at INTEGER,
+ UNIQUE(release_id,class_id,owner,signature)
+);
+CREATE TABLE IF NOT EXISTS studio_escalations (
+ id TEXT PRIMARY KEY, class_id TEXT NOT NULL, release_id INTEGER,
+ learner TEXT NOT NULL, category TEXT NOT NULL CHECK(category IN ('stuck-learning','child-safety','teacher-review-request')),
+ status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','resolved')),
+ created_at INTEGER NOT NULL, resolved_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS studio_scaffolds (
+ release_id INTEGER NOT NULL, learner TEXT NOT NULL, mode TEXT NOT NULL, idx INTEGER NOT NULL,
+ rung INTEGER NOT NULL CHECK(rung BETWEEN 1 AND 3), hint_text TEXT NOT NULL, created_at INTEGER NOT NULL,
+ PRIMARY KEY(release_id,learner,mode,idx,rung)
+);
+CREATE TABLE IF NOT EXISTS studio_pedagogy_notes (
+ id TEXT PRIMARY KEY, class_id TEXT NOT NULL, learner TEXT NOT NULL, author TEXT NOT NULL,
+ author_role TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('praise','habit-goal','family-tip')),
+ trait TEXT NOT NULL, message TEXT NOT NULL,
+ visible_to_parent INTEGER NOT NULL DEFAULT 1, visible_to_student INTEGER NOT NULL DEFAULT 1,
+ created_at INTEGER NOT NULL
+);
 CREATE INDEX IF NOT EXISTS studio_class ON studio_releases(class_id,sequence);
+CREATE INDEX IF NOT EXISTS studio_packs_class ON studio_packs(class_id,status,approved_at);
+CREATE INDEX IF NOT EXISTS studio_escalations_class ON studio_escalations(class_id,status,created_at);
+CREATE INDEX IF NOT EXISTS studio_pedagogy_learner ON studio_pedagogy_notes(learner,kind,created_at);
 `, rooms: `CREATE TABLE IF NOT EXISTS studio_rooms (
   id TEXT PRIMARY KEY, teacher_hash TEXT NOT NULL, name TEXT NOT NULL
 );

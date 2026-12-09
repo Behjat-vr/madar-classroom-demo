@@ -1,6 +1,6 @@
 "use strict";
-function requireValue(ok,code="invalid",status=400) {
-  if (!ok) throw Object.assign(Error(code),{status});
+function requireValue(ok,code="invalid",status=400,details=null) {
+  if (!ok) throw Object.assign(Error(code),{status,...(details ? {details} : {})});
 }
 function field(value,max) {
   requireValue(typeof value==="string" && value.trim() && value.trim().length<=max);
@@ -42,6 +42,171 @@ async function suggestPlacements(instruction,questions,generate){
   }
   return {edits:edits.map(({position,mode})=>({position,mode}))};
 }
+const packCountWords={صفر:0,هیچ:0,یه:1,یک:1,دو:2,سه:3,چهار:4,پنج:5,شش:6,هفت:7,هشت:8,نه:9,ده:10,یازده:11,دوازده:12,سیزده:13,چهارده:14,پانزده:15,شانزده:16,هفده:17,هجده:18,نوزده:19,بیست:20};
+function parsePackCounts(b) {
+  const hasExplicit = b.practiceCount !== undefined || b.homeworkCount !== undefined;
+  let practice = 0, homework = 0;
+  if (hasExplicit) {
+    practice = b.practiceCount === undefined ? 0 : Number(b.practiceCount);
+    homework = b.homeworkCount === undefined ? 0 : Number(b.homeworkCount);
+    requireValue(Number.isInteger(practice) && Number.isInteger(homework) && practice >= 0 && homework >= 0 && practice + homework >= 1 && practice + homework <= 20,"pack-counts-unclear",400,{
+      message:"تعداد تمرین و تکلیف باید عدد صحیح نامنفی و مجموع آن‌ها بین ۱ تا ۲۰ باشد."
+    });
+    return {practice,homework};
+  }
+  const instruction = field(b.instruction,600);
+  const pattern = /(\d+|صفر|هیچ|یه|یک|دو|سه|چهار|پنج|شش|هفت|هشت|نه|ده|یازده|دوازده|سیزده|چهارده|پانزده|شانزده|هفده|هجده|نوزده|بیست)\s*(?:تا\s*)?(?:(?:سؤال|سوال|پرسش)\s*)?(تمرینی?|تکلیفی?)/gu;
+  let matched = false;
+  for (const [,rawCount,kindLabel] of normalizedAnswer(instruction).replace(/‌/g," ").matchAll(pattern)) {
+    const n = packCountWords[rawCount] ?? Number(rawCount);
+    requireValue(Number.isInteger(n) && n >= 0 && n <= 20,"pack-counts-unclear",400);
+    if (kindLabel.startsWith("تمرین")) practice += n;
+    else homework += n;
+    matched = true;
+  }
+  requireValue(matched && practice + homework >= 1 && practice + homework <= 20,"pack-counts-unclear",400,{
+    message:"تعداد تمرین و تکلیف در درخواست مشخص نبود. نمونه: «برای همین درس دو تمرین و یک تکلیف آماده کن»."
+  });
+  return {practice,homework};
+}
+async function resolvePublishedRelease(db,actor,b) {
+  const {owner,classes} = actor;
+  const rooms = classes.map(c => String(c.id));
+  const className = cid => classes.find(c => String(c.id) === String(cid))?.name || String(cid);
+  if (b.release !== undefined && b.release !== null) {
+    requireValue(Number.isSafeInteger(b.release) && b.release > 0,"invalid",400);
+    const [r] = await db.all("SELECT * FROM studio_releases WHERE sequence=? AND owner=?",[b.release,owner]);
+    requireValue(r,"release-not-found",404,{message:"نسخهٔ منتشرشدهٔ درخواستی یافت نشد."});
+    requireValue(rooms.includes(r.class_id),"forbidden",403);
+    if (b.classId !== undefined && b.classId !== null && String(b.classId).trim() !== "") {
+      requireValue(String(b.classId) === r.class_id,"class-release-mismatch",409,{
+        message:"نسخهٔ انتخاب‌شده به این کلاس تعلق ندارد.",
+        release:r.sequence,
+        releaseClassId:r.class_id
+      });
+    }
+    return r;
+  }
+  requireValue(rooms.length > 0,"no-class",404,{message:"کلاسی برای این معلم ثبت نشده است."});
+  const lessonFilter = b.lesson !== undefined && b.lesson !== null && String(b.lesson).trim() !== "" ? id(b.lesson) : null;
+  let targetClassId = b.classId !== undefined && b.classId !== null && String(b.classId).trim() !== "" ? String(b.classId) : null;
+  if (targetClassId) {
+    requireValue(rooms.includes(targetClassId),"forbidden",403);
+  } else if (rooms.length === 1) {
+    targetClassId = rooms[0];
+  } else {
+    const placeholders = rooms.map(() => "?").join(",");
+    const publishedClasses = lessonFilter
+      ? await db.all("SELECT DISTINCT class_id FROM studio_releases WHERE owner=? AND lesson=? AND class_id IN ("+placeholders+") ORDER BY class_id",[owner,lessonFilter,...rooms])
+      : await db.all("SELECT DISTINCT class_id FROM studio_releases WHERE owner=? AND class_id IN ("+placeholders+") ORDER BY class_id",[owner,...rooms]);
+    requireValue(publishedClasses.length > 0,"no-published-lesson",404,{
+      message:"هیچ نسخهٔ منتشرشده‌ای در کلاس‌های شما یافت نشد. ابتدا درس را تأیید و منتشر کنید."
+    });
+    if (publishedClasses.length > 1) {
+      requireValue(false,"ambiguous-class",409,{
+        missing:"classId",
+        message:"بیش از یک کلاس دارای درس منتشرشده است؛ لطفاً مشخص کنید برای کدام کلاس آماده شود.",
+        candidates:publishedClasses.map(row => ({classId:row.class_id,name:className(row.class_id)}))
+      });
+    }
+    targetClassId = publishedClasses[0].class_id;
+  }
+  const latestRows = await db.all(
+    "SELECT * FROM studio_releases WHERE sequence IN (SELECT MAX(sequence) FROM studio_releases WHERE class_id=? AND owner=? GROUP BY lesson) ORDER BY sequence DESC",
+    [targetClassId,owner]
+  );
+  if (lessonFilter) {
+    const found = latestRows.find(r => r.lesson === lessonFilter);
+    requireValue(found,"lesson-not-published",404,{
+      classId:targetClassId,
+      lesson:lessonFilter,
+      message:"نسخهٔ منتشرشده‌ای برای این درس در کلاس انتخابی وجود ندارد."
+    });
+    return found;
+  }
+  requireValue(latestRows.length > 0,"no-published-lesson",404,{
+    classId:targetClassId,
+    message:"در این کلاس هنوز هیچ درس منتشرشده‌ای وجود ندارد."
+  });
+  if (latestRows.length > 1) {
+    requireValue(false,"ambiguous-lesson",409,{
+      missing:"lesson",
+      classId:targetClassId,
+      message:"در این کلاس بیش از یک درس منتشر شده است؛ لطفاً مشخص کنید برای کدام درس تمرین و تکلیف آماده شود.",
+      candidates:latestRows.map(r => {
+        const s = JSON.parse(r.content);
+        return {release:r.sequence,lesson:r.lesson,title:s.title,classId:r.class_id,approvedAt:r.approved_at};
+      })
+    });
+  }
+  return latestRows[0];
+}
+function selectPackQuestions(snapshot,counts,releaseSeq) {
+  const onlyP = [], onlyH = [], both = [];
+  const total = snapshot.questions.length;
+  snapshot.questions.forEach((q,idx) => {
+    const placement = q.mode ?? legacyMode(idx,total);
+    if (placement === "practice") onlyP.push(idx);
+    else if (placement === "homework") onlyH.push(idx);
+    else both.push(idx);
+  });
+  const practiceShortfall = Math.max(0,counts.practice - (onlyP.length + both.length));
+  const homeworkShortfall = Math.max(0,counts.homework - (onlyH.length + both.length));
+  const needBothP = Math.max(0,counts.practice - onlyP.length);
+  const needBothH = Math.max(0,counts.homework - onlyH.length);
+  const sharedShortfall = Math.max(0,(needBothP + needBothH) - both.length);
+  if (practiceShortfall > 0 || homeworkShortfall > 0 || sharedShortfall > 0) {
+    const parts = [];
+    if (practiceShortfall > 0) parts.push("کمبود " + practiceShortfall + " سؤال تمرین");
+    if (homeworkShortfall > 0) parts.push("کمبود " + homeworkShortfall + " سؤال تکلیف");
+    if (!practiceShortfall && !homeworkShortfall && sharedShortfall > 0) parts.push("کمبود " + sharedShortfall + " سؤال مشترک برای پوشش هم‌زمان تمرین و تکلیف بدون تکرار");
+    requireValue(false,"insufficient-questions",422,{
+      message:"تعداد سؤال‌های تأییدشده با جایگاه مجاز در نسخهٔ منتشرشده کافی نیست: " + parts.join(" و ") + ".",
+      release:releaseSeq,
+      requested:counts,
+      available:{
+        practiceOnly:onlyP.length,
+        homeworkOnly:onlyH.length,
+        both:both.length,
+        maxPractice:onlyP.length + both.length,
+        maxHomework:onlyH.length + both.length
+      },
+      shortfall:{practice:practiceShortfall,homework:homeworkShortfall,shared:sharedShortfall}
+    });
+  }
+  const practiceIdx = [...onlyP.slice(0,counts.practice),...both.slice(0,needBothP)];
+  const homeworkIdx = [...onlyH.slice(0,counts.homework),...both.slice(needBothP,needBothP + needBothH)];
+  const toEntry = (idx,assignedMode) => {
+    const q = snapshot.questions[idx];
+    return {idx,mode:assignedMode,placement:q.mode ?? legacyMode(idx,total),prompt:q.prompt,answer:q.answer};
+  };
+  return {
+    practiceIdx,
+    homeworkIdx,
+    practice:practiceIdx.map(idx => toEntry(idx,"practice")),
+    homework:homeworkIdx.map(idx => toEntry(idx,"homework"))
+  };
+}
+function formatPackForRole(row,role) {
+  const data = JSON.parse(row.content);
+  const strip = item => role === "teacher"
+    ? {idx:item.idx,mode:item.mode,placement:item.placement,prompt:item.prompt,answer:item.answer}
+    : {idx:item.idx,mode:item.mode,prompt:item.prompt};
+  return {
+    packId:row.id,
+    status:row.status,
+    release:row.release_id,
+    classId:row.class_id,
+    lessonId:data.lessonId,
+    lessonTitle:data.lessonTitle,
+    title:row.title,
+    ...(role === "teacher" ? {signature:row.signature,createdAt:row.created_at} : {}),
+    approvedAt:row.approved_at || null,
+    practice:data.practice.map(strip),
+    homework:data.homework.map(strip),
+    counts:{practice:data.practice.length,homework:data.homework.length}
+  };
+}
 async function studio(db,actor,b,generate) {
   const {role,owner,classes}=actor;
   const rooms=classes.map(c=>String(c.id));
@@ -50,18 +215,61 @@ async function studio(db,actor,b,generate) {
   if(role==="parent" && b.action==="list")return {role,classes,results:await learning(db,actor,{action:"report"})};
   if (role==="student") {
     requireValue(b.action==="list","forbidden",403);
-    if(!rooms.length)return {role,classes,lessons:[]};
+    if(!rooms.length)return {role,classes,lessons:[],packs:[]};
     const rows=await db.all("SELECT sequence,class_id,owner,lesson,content,approved_at FROM studio_releases WHERE sequence IN (SELECT MAX(sequence) FROM studio_releases WHERE class_id IN ("+rooms.map(()=>"?").join(",")+") GROUP BY class_id,owner,lesson) OR (class_id IN ("+rooms.map(()=>"?").join(",")+") AND sequence IN (SELECT release_id FROM studio_answers WHERE learner=?)) ORDER BY sequence DESC",[...rooms,...rooms,owner||""]);
+    const packRows=await db.all("SELECT id,release_id,class_id,status,title,signature,content,created_at,approved_at FROM studio_packs WHERE status='published' AND class_id IN ("+rooms.map(()=>"?").join(",")+") ORDER BY approved_at DESC, rowid DESC",rooms);
     return {role,classes,tracked:!!owner,lessons:rows.map(r=>{
       const s=JSON.parse(r.content);
       return {release:r.sequence,classId:r.class_id,title:s.title,goal:s.goal,body:s.body,questions:s.questions.map(q=>q.prompt),approvedAt:r.approved_at};
-    })};
+    }),packs:packRows.map(p=>formatPackForRole(p,"student"))};
   }
   requireValue(role==="teacher","forbidden",403);
   if(b.action==="list") {
     const rows=await db.all("SELECT id,kind,rev,content FROM studio_items WHERE owner=? ORDER BY rowid DESC",[owner]);
     const published=await db.all("SELECT class_id,lesson,MAX(approved_at) AS time FROM studio_releases WHERE owner=? GROUP BY class_id,lesson",[owner]);
-    return {role,classes,items:rows.map(r=>({...JSON.parse(r.content),id:r.id,kind:r.kind,rev:r.rev})),published};
+    const packRows=await db.all("SELECT id,release_id,class_id,status,title,signature,content,created_at,approved_at FROM studio_packs WHERE owner=? ORDER BY created_at DESC, rowid DESC",[owner]);
+    return {role,classes,items:rows.map(r=>({...JSON.parse(r.content),id:r.id,kind:r.kind,rev:r.rev})),published,packs:packRows.map(p=>formatPackForRole(p,"teacher"))};
+  }
+  if(b.action==="prepare-pack") {
+    const counts = parsePackCounts(b);
+    const releaseRow = await resolvePublishedRelease(db,actor,b);
+    const snapshot = JSON.parse(releaseRow.content);
+    const selected = selectPackQuestions(snapshot,counts,releaseRow.sequence);
+    const title = b.title?.trim() ? field(b.title,120) : ("بستهٔ تمرین و تکلیف · " + snapshot.title);
+    const signature = JSON.stringify({release:releaseRow.sequence,practice:selected.practiceIdx,homework:selected.homeworkIdx});
+    const packId = "pack-" + releaseRow.sequence + "-p" + (selected.practiceIdx.length ? selected.practiceIdx.join("-") : "none") + "-h" + (selected.homeworkIdx.length ? selected.homeworkIdx.join("-") : "none");
+    const [existing] = await db.all("SELECT * FROM studio_packs WHERE release_id=? AND class_id=? AND owner=? AND signature=?",[releaseRow.sequence,releaseRow.class_id,owner,signature]);
+    if (existing) {
+      return {...formatPackForRole(existing,"teacher"),deduplicated:true};
+    }
+    const now = Date.now();
+    const content = {
+      lessonId:releaseRow.lesson,
+      lessonTitle:snapshot.title,
+      practice:selected.practice,
+      homework:selected.homework
+    };
+    await db.run(
+      "INSERT OR IGNORE INTO studio_packs(id,release_id,class_id,owner,signature,status,title,content,created_at,approved_at) VALUES(?,?,?,?,?,'draft',?,?,?,NULL)",
+      [packId,releaseRow.sequence,releaseRow.class_id,owner,signature,title,JSON.stringify(content),now]
+    );
+    const [saved] = await db.all("SELECT * FROM studio_packs WHERE release_id=? AND class_id=? AND owner=? AND signature=?",[releaseRow.sequence,releaseRow.class_id,owner,signature]);
+    return {...formatPackForRole(saved,"teacher"),deduplicated:false};
+  }
+  if(b.action==="publish-pack") {
+    const packId = id(b.packId);
+    const [pack] = await db.all("SELECT * FROM studio_packs WHERE id=? AND owner=?",[packId,owner]);
+    requireValue(pack,"pack-not-found",404,{message:"پیش‌نویس تمرین و تکلیف یافت نشد."});
+    requireValue(rooms.includes(pack.class_id),"forbidden",403);
+    requireValue(b.approved === true,"approval-required",409,{message:"برای انتشار این بسته برای کلاس، تأیید صریح معلم لازم است."});
+    requireValue(b.signature === pack.signature,"changed",409,{message:"امضای پیش‌نویس با نسخهٔ ذخیره‌شده هم‌خوانی ندارد؛ دوباره پیش‌نویس را مرور کنید."});
+    if (pack.status === "published") {
+      return {...formatPackForRole(pack,"teacher"),published:true,deduplicated:true};
+    }
+    const now = Date.now();
+    await db.run("UPDATE studio_packs SET status='published',approved_at=? WHERE id=? AND owner=? AND signature=? AND status='draft'",[now,packId,owner,pack.signature]);
+    const [updated] = await db.all("SELECT * FROM studio_packs WHERE id=? AND owner=?",[packId,owner]);
+    return {...formatPackForRole(updated,"teacher"),published:true,deduplicated:false};
   }
   if(b.action==="revise-question"){
     const question=validate("question",b.question),lesson=validate("lesson",b.lesson);
@@ -186,7 +394,16 @@ async function learning(db,actor,b,generate){
     const scope=(role==="parent"?"a.learner":"r.class_id")+" IN ("+ids.map(()=>"?").join(",")+")";
     return db.all("SELECT a.release_id,a.learner,a.name,a.mode,a.idx,a.answer,a.answered_at,a.first_answer,a.first_verdict,a.attempt,"+finalFields+",json_extract(r.content,'$.title') AS title,json_extract(r.content,'$.questions['||a.idx||'].prompt') AS prompt FROM studio_progress a "+reviewJoin+" JOIN studio_releases r ON a.release_id=r.sequence WHERE "+scope+(role==="teacher"?" AND r.owner=?":"")+" ORDER BY answered_at DESC",role==="parent"?ids:[...ids,owner]);
   }
-  const [r]=await db.all("SELECT * FROM studio_releases WHERE sequence=?",[b.release]);
+  let activePack = null;
+  let releaseSeq = b.release;
+  if (b.packId !== undefined && b.packId !== null) {
+    const pid = id(b.packId);
+    const [packRow] = await db.all("SELECT * FROM studio_packs WHERE id=? AND status='published'",[pid]);
+    requireValue(packRow && rooms.includes(packRow.class_id),"forbidden",403);
+    activePack = packRow;
+    releaseSeq = packRow.release_id;
+  }
+  const [r]=await db.all("SELECT * FROM studio_releases WHERE sequence=?",[releaseSeq]);
   requireValue(r && rooms.includes(r.class_id),"forbidden",403);
   const lesson=JSON.parse(r.content);
   if(b.action==="review"){
@@ -204,14 +421,22 @@ async function learning(db,actor,b,generate){
   }
   requireValue(role==="student" && owner,"forbidden",403);
   const prior=()=>db.all("SELECT a.mode,a.idx,a.answer,a.attempt,a.first_answer,a.first_verdict,"+finalFields+" FROM studio_progress a "+reviewJoin+" WHERE a.release_id=? AND a.learner=? ORDER BY a.idx",[r.sequence,owner]);
-  const tasks=lesson.questions.flatMap((q,idx)=>{
-    const placement=q.mode??legacyMode(idx,lesson.questions.length);
-    return (placement==="both"?["practice","homework"]:[placement]).map(mode=>({idx,mode,prompt:q.prompt}));
-  });
+  const tasks=activePack
+    ? (() => {
+        const p = JSON.parse(activePack.content);
+        return [
+          ...p.practice.map(item => ({idx:item.idx,mode:"practice",prompt:lesson.questions[item.idx].prompt})),
+          ...p.homework.map(item => ({idx:item.idx,mode:"homework",prompt:lesson.questions[item.idx].prompt}))
+        ];
+      })()
+    : lesson.questions.flatMap((q,idx)=>{
+        const placement=q.mode??legacyMode(idx,lesson.questions.length);
+        return (placement==="both"?["practice","homework"]:[placement]).map(mode=>({idx,mode,prompt:q.prompt}));
+      });
   if(b.action==="teach"){
     let text=lesson.body;
     try{text=field((await generate("teach","",{title:lesson.title,goal:lesson.goal,body:lesson.body})).text,3500);}catch{}
-    return {text,tasks,answers:await prior()};
+    return {text,...(activePack ? {packId:activePack.id,release:r.sequence} : {}),tasks,answers:await prior()};
   }
   requireValue(tasks.some(t=>t.mode===b.mode && t.idx===b.idx));
   const answer=field(b.answer,1200),q=lesson.questions[b.idx];
@@ -252,4 +477,26 @@ function decodeProposal(raw) {
   try{return JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi,""));}
   catch{throw Object.assign(Error("generation-failed"),{status:502});}
 }
-module.exports={studio,aiMessages,decodeProposal,requireValue,field};
+const agentToolContracts = {
+  prepare_lesson_pack:{
+    endpoint:{school:"POST /api/school/studio",publicWorker:"POST /api/studio"},
+    action:"prepare-pack",
+    allowedRoles:["teacher"],
+    mutates:"Inserts or reuses an idempotent draft row in studio_packs (not visible to students until publish-pack).",
+    errors:[
+      "400 pack-counts-unclear",
+      "403 forbidden",
+      "404 no-class | no-published-lesson | lesson-not-published | release-not-found",
+      "409 ambiguous-class | ambiguous-lesson | class-release-mismatch",
+      "422 insufficient-questions"
+    ]
+  },
+  publish_lesson_pack:{
+    endpoint:{school:"POST /api/school/studio",publicWorker:"POST /api/studio"},
+    action:"publish-pack",
+    allowedRoles:["teacher"],
+    mutates:"Marks an existing studio_packs draft as published (idempotent; repeated approvals never create duplicates).",
+    errors:["400 invalid","403 forbidden","404 pack-not-found","409 approval-required | changed"]
+  }
+};
+module.exports={studio,aiMessages,decodeProposal,requireValue,field,agentToolContracts};
