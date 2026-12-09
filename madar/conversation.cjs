@@ -89,16 +89,34 @@ function parseStudioToolIntent(text,role,ctx = {}) {
     if (hasPackVerb && hasCounts && hasApprovedCue) {
       return {tool:"prepare_lesson_pack",args:{...scope,instruction:text.trim()}};
     }
+    if (/(?:تحلیل\s*(?:بدفهمی|کلاس|سؤال.?ها|سوال.?ها)|بدفهمی.?های\s*کلاس|کدام\s*(?:سؤال|سوال).?ها.{0,18}سخت|کلاس\s*کجا\s*گیر)/u.test(clean)) {
+      return {tool:"diagnose_class_misconceptions",args:scope};
+    }
+    if (/(?:دفترچه\s*تربیتی|یادداشت.?های\s*تربیتی|تشویق.?ها\s*و\s*ارجاع)/u.test(clean)) {
+      return {tool:"get_pedagogical_journal",args:scope};
+    }
     if (/(?:گزارش\s*(?:پیشرفت|کلاس|نتایج)|نتیجه\s*دانش\s*آموز)/.test(clean)) {
       return {tool:"get_progress_report",args:{}};
     }
   }
   if (role === "parent") {
+    if (/(?:توصیه\s*معلم|راهنمای\s*خانه|دفترچه\s*تربیتی|تشویق\s*فرزند|یادداشت\s*تربیتی)/u.test(clean)) {
+      return {tool:"get_pedagogical_journal",args:{}};
+    }
     if (/(?:گزارش|نتیجه|پیشرفت|نمره).{0,24}(?:فرزند|بچه|کودک|پسرم|دخترم)/.test(clean)) {
       return {tool:"get_progress_report",args:{}};
     }
   }
   if (role === "student") {
+    if (/(?:خسته\s*شدم|خیلی\s*خسته|اضطراب\s*دارم|استرس\s*دارم|کلافه\s*شدم|استراحت\s*می\s*خواهم|یکم\s*استراحت)/u.test(clean)) {
+      return {tool:"set_learning_habit_or_break",args:{...scope,mood:/کلافه|اضطراب|استرس/u.test(clean)?"frustrated":"tired"}};
+    }
+    if (/(?:برنامه\s*مرور|چی\s*مرور\s*کنم|مرور\s*امروز|مرور\s*فاصله)/u.test(clean)) {
+      return {tool:"plan_spaced_review",args:scope};
+    }
+    if (/(?:تشویق.?های\s*من|دفترچه\s*تربیتی|یادداشت.?های\s*تشویقی)/u.test(clean)) {
+      return {tool:"get_pedagogical_journal",args:{}};
+    }
     if (/(?:گزارش\s*پیشرفت|نمره\s*ام|نمره\s*من|نتیجه\s*تکلیف)/.test(clean)) {
       return {tool:"get_progress_report",args:{}};
     }
@@ -125,6 +143,29 @@ function formatToolConversationReply(tool,data) {
     const s = data.summary || {};
     if (!s.totalAnswers) return "هنوز پاسخی در این دامنه ثبت نشده است.";
     return "خلاصهٔ پیشرفت: " + s.totalAnswers + " پاسخ ثبت‌شده، " + s.correctCount + " پاسخ درست، " + s.needsReviewCount + " مورد در انتظار بررسی معلم" + (s.averageScore !== null ? " و میانگین نمره " + s.averageScore + " از ۲۰." : ".");
+  }
+  if (tool === "diagnose_class_misconceptions") {
+    return data.remedialPlan || "تحلیل بدفهمی‌های کلاس آماده شد.";
+  }
+  if (tool === "plan_spaced_review") {
+    return data.summary || "برنامهٔ مرور آماده شد.";
+  }
+  if (tool === "set_learning_habit_or_break") {
+    return data.supportiveMessage || "وقفهٔ کوتاه و هدف مطالعه بدون اثر بر نمره ثبت شد.";
+  }
+  if (tool === "scaffold_student_step") {
+    return data.hint || "راهنمایی گام‌به‌گام آماده شد.";
+  }
+  if (tool === "record_pedagogical_praise") {
+    return "تشویق تربیتی برای " + (data.learner || "دانش‌آموز") + " ثبت شد.";
+  }
+  if (tool === "share_family_guidance") {
+    return "راهنمای فعالیت خانگی برای والد " + (data.learner || "دانش‌آموز") + " ثبت شد.";
+  }
+  if (tool === "get_pedagogical_journal") {
+    const notes = Array.isArray(data.notes) ? data.notes : [];
+    if (!notes.length) return "هنوز یادداشت تربیتی یا توصیه‌ای در این دامنه ثبت نشده است.";
+    return "تعداد " + notes.length + " یادداشت تربیتی ثبت شده است. آخرین مورد: «" + notes[0].message + "»";
   }
   return "درخواست شما با موفقیت اجرا شد.";
 }

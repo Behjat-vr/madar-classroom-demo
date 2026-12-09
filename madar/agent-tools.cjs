@@ -114,6 +114,62 @@ const toolDefinitions = [
     description:"ثبت ارجاع به معلم یا مسئول انسانی هنگام گیرکردن آموزشی یا نگرانی حفاظت کودک (بدون ذخیرهٔ متن خصوصی).",
     inputSchema:{category:"'stuck-learning'|'child-safety'|'teacher-review-request'",classId:"string (optional)",release:"integer (optional)",learner:"string (teacher/parent only)"},
     errors:["400 invalid","403 forbidden","404 no-class"]
+  },
+  {
+    name:"scaffold_student_step",
+    allowedRoles:["student"],
+    mutates:"Records the requested scaffolding rung (1..3) in studio_scaffolds without leaking the reference answer.",
+    description:"ارائهٔ نردبان راهنمایی ۳ پله‌ای (۱: پرسش هدایت‌گر، ۲: مثال عینی مشابه، ۳: شکستن قدم اول + دعوت به کمک بزرگ‌تر) متناسب با سؤال جاری.",
+    inputSchema:{release:"integer (optional if packId given)",packId:"string (optional)",mode:"'practice'|'homework'",idx:"integer",rung:"integer 1..3 (optional; auto-advances)"},
+    errors:["400 invalid","403 forbidden","404 release-not-found","409 already-closed"]
+  },
+  {
+    name:"diagnose_class_misconceptions",
+    allowedRoles:["teacher"],
+    mutates:"read-only",
+    description:"تحلیل تکوینی کلاس: شناسایی دشوارترین سؤال‌ها، میانگین تلاش‌ها، تعداد درخواست سرنخ، دانش‌آموزان نیازمند توجه و پیشنهاد بازآموزی.",
+    inputSchema:{classId:"string (optional if teacher has 1 class)",release:"integer (optional)"},
+    errors:["403 forbidden","404 no-class"]
+  },
+  {
+    name:"plan_spaced_review",
+    allowedRoles:["student","teacher"],
+    mutates:"read-only",
+    description:"برنامه‌ریزی مرور فاصله‌دار و بازگشت پس از غیبت (حداکثر ۳ سؤال اولویت‌دار بر اساس خطا، کمک‌خواهی و زمان گذشته؛ بدون پاسخ مرجع برای دانش‌آموز).",
+    inputSchema:{learner:"string (teacher only)",classId:"string (optional)",now:"integer timestamp (optional)"},
+    errors:["403 forbidden","404 no-class"]
+  },
+  {
+    name:"record_pedagogical_praise",
+    allowedRoles:["teacher"],
+    mutates:"Inserts a trait-based pedagogical praise note in studio_pedagogy_notes.",
+    description:"ثبت تشویق تربیتی مستند به تلاش، پشتکار، کنجکاوی، دقت یا کمک‌خواهی به‌موقع (فراتر از نمره) برای دانش‌آموز و والد.",
+    inputSchema:{classId:"string",learner:"string",trait:"'persistence'|'curiosity'|'accuracy'|'help-seeking'|'growth'",message:"string (<=350)",visibleToParent:"boolean (default true)"},
+    errors:["400 invalid","403 forbidden","422 personal-info"]
+  },
+  {
+    name:"set_learning_habit_or_break",
+    allowedRoles:["student","teacher"],
+    mutates:"Records a non-punitive study habit or calming break check-in in studio_pedagogy_notes.",
+    description:"مدیریت خستگی، اضطراب یادگیری، استراحت کوتاه یا عادت مطالعهٔ روزانه بدون اثر منفی بر نمره.",
+    inputSchema:{mood:"'calm'|'tired'|'frustrated'|'curious' (student)",habit:"string (optional, <=240)",classId:"string (optional)",learner:"string (teacher only)"},
+    errors:["400 invalid","403 forbidden","404 no-class","422 personal-info"]
+  },
+  {
+    name:"share_family_guidance",
+    allowedRoles:["teacher"],
+    mutates:"Inserts a family-only home activity tip in studio_pedagogy_notes (hidden from student, visible only to linked parent and teacher).",
+    description:"ارسال راهنمای کوتاه و عملی تربیتی-آموزشی برای همراهی والدین در خانه (مثلاً فعالیت ۵ دقیقه‌ای بدون سرزنش).",
+    inputSchema:{classId:"string",learner:"string",topic:"string (<=120)",activity:"string (<=350)"},
+    errors:["400 invalid","403 forbidden","422 personal-info"]
+  },
+  {
+    name:"get_pedagogical_journal",
+    allowedRoles:["teacher","parent","student"],
+    mutates:"read-only",
+    description:"مشاهدهٔ دفترچهٔ تربیتی و یادداشت‌های رشد با رعایت دقیق حریم هر نقش (دانش‌آموز: تشویق و عادت خود؛ والد: فرزند متصل + راهنمای خانه؛ معلم: کلاس خود + ارجاع‌های باز).",
+    inputSchema:{classId:"string (optional, teacher only)"},
+    errors:["403 forbidden"]
   }
 ];
 
@@ -340,6 +396,269 @@ async function dispatchTool(db,actor,toolName,rawArgs,generate) {
       [escId,targetClassId,releaseId,learnerId,category,now]
     );
     return {escalationId:escId,status:"open",category,classId:targetClassId,deduplicated:false};
+  }
+  if (toolName === "scaffold_student_step") {
+    requireValue(actor.owner,"forbidden",403);
+    requireValue(["practice","homework"].includes(args.mode) && Number.isInteger(args.idx) && args.idx >= 0,"invalid",400);
+    const {releaseRow,packRow} = await resolveActorRelease(db,actor,args);
+    const snapshot = JSON.parse(releaseRow.content);
+    const targetQ = snapshot.questions[args.idx];
+    requireValue(targetQ,"invalid",400);
+    if (packRow) {
+      const p = JSON.parse(packRow.content);
+      const allowed = (args.mode === "practice" ? p.practice : p.homework).some(x => x.idx === args.idx);
+      requireValue(allowed,"invalid",400);
+    }
+    const [closed] = await db.all(
+      "SELECT revision FROM studio_reviews WHERE release_id=? AND learner=? AND mode=? AND idx=?",
+      [releaseRow.sequence,actor.owner,args.mode,args.idx]
+    );
+    requireValue(!closed,"already-closed",409,{message:"این سؤال با نظر نهایی معلم بسته شده است."});
+    const used = await db.all(
+      "SELECT rung,hint_text,created_at FROM studio_scaffolds WHERE release_id=? AND learner=? AND mode=? AND idx=? ORDER BY rung",
+      [releaseRow.sequence,actor.owner,args.mode,args.idx]
+    );
+    const nextRung = args.rung !== undefined ? Number(args.rung) : Math.min(3,(used.at(-1)?.rung || 0) + 1);
+    requireValue(Number.isInteger(nextRung) && nextRung >= 1 && nextRung <= 3,"invalid",400);
+    const existing = used.find(u => u.rung === nextRung);
+    if (existing) {
+      return {
+        release:releaseRow.sequence,mode:args.mode,idx:args.idx,rung:nextRung,maxRung:3,
+        hint:existing.hint_text,source:"cached-scaffold",usedRungs:used.map(u => u.rung),
+        suggestAdultHelp:nextRung === 3
+      };
+    }
+    const fallbackByRung = {
+      1:"اول صورت سؤال را با آرامش دوباره بخوان و ببین از درس «" + snapshot.title + "» کدام نکته به این سؤال مربوط است.",
+      2:"یک مثال ساده‌تر از همین درس را با مهره یا شکل کوچک روی کاغذ بکش و ببین چه روشی برایش کار می‌کند؛ بعد همان روش را روی این سؤال اجرا کن.",
+      3:"فقط قدم اول را بنویس: چه چیزهایی را در صورت سؤال داریم؟ اگر هنوز مطمئن نبودی، می‌توانی از معلم یا یک بزرگ‌تر بخواهی همین یک قدم را کنارت ببیند."
+    };
+    let hintText = fallbackByRung[nextRung];
+    let source = "scaffold-ladder";
+    if (typeof generate === "function") {
+      try {
+        const promptInstr = "برای پلهٔ " + nextRung + " از ۳ نردبان راهنمایی، یک راهنمای کوتاه فارسی بده (پله ۱: پرسش هدایت‌گر؛ پله ۲: مثال مشابه با عدد متفاوت؛ پله ۳: فقط قدم اول). هرگز جواب نهایی را نگو.";
+        const out = await generate("teach",promptInstr,{
+          title:snapshot.title,goal:snapshot.goal,body:snapshot.body,
+          question:targetQ.prompt,rung:nextRung
+        });
+        const checked = guardTutorOutput(out?.text,[targetQ.answer],fallbackByRung[nextRung]);
+        hintText = checked.text;
+        source = checked.guarded ? "safety-guard" : "model";
+      } catch {
+        hintText = fallbackByRung[nextRung];
+      }
+    }
+    await db.run(
+      "INSERT OR IGNORE INTO studio_scaffolds(release_id,learner,mode,idx,rung,hint_text,created_at) VALUES(?,?,?,?,?,?,?)",
+      [releaseRow.sequence,actor.owner,args.mode,args.idx,nextRung,hintText,Date.now()]
+    );
+    return {
+      release:releaseRow.sequence,mode:args.mode,idx:args.idx,rung:nextRung,maxRung:3,
+      hint:hintText,source,usedRungs:[...used.map(u => u.rung),nextRung],
+      suggestAdultHelp:nextRung === 3
+    };
+  }
+  if (toolName === "diagnose_class_misconceptions") {
+    const rooms = (actor.classes || []).map(c => String(c.id));
+    const targetClassId = args.classId ? String(args.classId) : (rooms.length === 1 ? rooms[0] : null);
+    requireValue(targetClassId && rooms.includes(targetClassId),"forbidden",403);
+    const releaseFilter = Number.isSafeInteger(args.release) && args.release > 0 ? args.release : null;
+    const rows = releaseFilter
+      ? await db.all(
+          "SELECT a.release_id,a.learner,a.name,a.mode,a.idx,a.attempt,a.first_verdict,COALESCE(v.verdict,a.verdict) AS verdict,COALESCE(v.score,CASE a.verdict WHEN 'correct' THEN 20 WHEN 'partial' THEN 10 WHEN 'incorrect' THEN 0 END) AS score,json_extract(r.content,'$.title') AS title,json_extract(r.content,'$.questions['||a.idx||'].prompt') AS prompt FROM studio_progress a LEFT JOIN studio_reviews v USING(release_id,learner,mode,idx) JOIN studio_releases r ON a.release_id=r.sequence WHERE r.class_id=? AND r.owner=? AND a.release_id=?",
+          [targetClassId,actor.owner,releaseFilter]
+        )
+      : await db.all(
+          "SELECT a.release_id,a.learner,a.name,a.mode,a.idx,a.attempt,a.first_verdict,COALESCE(v.verdict,a.verdict) AS verdict,COALESCE(v.score,CASE a.verdict WHEN 'correct' THEN 20 WHEN 'partial' THEN 10 WHEN 'incorrect' THEN 0 END) AS score,json_extract(r.content,'$.title') AS title,json_extract(r.content,'$.questions['||a.idx||'].prompt') AS prompt FROM studio_progress a LEFT JOIN studio_reviews v USING(release_id,learner,mode,idx) JOIN studio_releases r ON a.release_id=r.sequence WHERE r.class_id=? AND r.owner=?",
+          [targetClassId,actor.owner]
+        );
+    const scaffolds = await db.all(
+      "SELECT s.release_id,s.mode,s.idx,COUNT(*) AS count FROM studio_scaffolds s JOIN studio_releases r ON s.release_id=r.sequence WHERE r.class_id=? AND r.owner=? GROUP BY s.release_id,s.mode,s.idx",
+      [targetClassId,actor.owner]
+    );
+    const openEscalations = await db.all(
+      "SELECT learner,category,created_at FROM studio_escalations WHERE class_id=? AND status='open' ORDER BY created_at DESC",
+      [targetClassId]
+    );
+    const byQuestion = new Map();
+    const byStudent = new Map();
+    for (const row of rows) {
+      const qKey = row.release_id + ":" + row.mode + ":" + row.idx;
+      if (!byQuestion.has(qKey)) {
+        byQuestion.set(qKey,{release:row.release_id,title:row.title,mode:row.mode,idx:row.idx,prompt:row.prompt,total:0,struggled:0,attemptsSum:0,scaffoldCount:0});
+      }
+      const qStat = byQuestion.get(qKey);
+      qStat.total++;
+      qStat.attemptsSum += row.attempt || 1;
+      if (["incorrect","partial","review"].includes(row.verdict) || ["incorrect","partial"].includes(row.first_verdict)) qStat.struggled++;
+      if (!byStudent.has(row.learner)) byStudent.set(row.learner,{learner:row.learner,name:row.name,struggledCount:0,maxAttempts:1,needsReview:0});
+      const sStat = byStudent.get(row.learner);
+      sStat.maxAttempts = Math.max(sStat.maxAttempts,row.attempt || 1);
+      if (["incorrect","partial"].includes(row.verdict)) sStat.struggledCount++;
+      if (row.verdict === "review") sStat.needsReview++;
+    }
+    for (const sc of scaffolds) {
+      const qKey = sc.release_id + ":" + sc.mode + ":" + sc.idx;
+      if (byQuestion.has(qKey)) byQuestion.get(qKey).scaffoldCount = sc.count;
+    }
+    const hardestQuestions = [...byQuestion.values()].map(q => ({
+      ...q,
+      struggleRate:q.total ? Number((q.struggled / q.total).toFixed(2)) : 0,
+      avgAttempts:q.total ? Number((q.attemptsSum / q.total).toFixed(2)) : 1
+    })).sort((a,b) => b.struggleRate - a.struggleRate || b.scaffoldCount - a.scaffoldCount).slice(0,5);
+
+    const escLearners = new Set(openEscalations.map(e => e.learner));
+    const studentsNeedingAttention = [...byStudent.values()]
+      .filter(s => s.struggledCount > 0 || s.needsReview > 0 || s.maxAttempts >= 2 || escLearners.has(s.learner))
+      .map(s => ({...s,hasOpenEscalation:escLearners.has(s.learner)}));
+
+    const remedialPlan = hardestQuestions.length && hardestQuestions[0].struggleRate > 0
+      ? "پیشنهاد بازآموزی کلاسی: ابتدا روی «" + hardestQuestions[0].title + "» (سؤال #" + (hardestQuestions[0].idx + 1) + " با نرخ چالش " + Math.round(hardestQuestions[0].struggleRate * 100) + "٪) یک مثال عینی مشترک حل کنید."
+      : "عملکرد ثبت‌شدهٔ کلاس پایدار است؛ می‌توان تمرین انتقال با مثال تازه ارائه داد.";
+
+    return {
+      classId:targetClassId,
+      totalSubmissions:rows.length,
+      hardestQuestions,
+      studentsNeedingAttention,
+      openEscalationsCount:openEscalations.length,
+      remedialPlan
+    };
+  }
+  if (toolName === "plan_spaced_review") {
+    const rooms = (actor.classes || []).map(c => String(c.id));
+    requireValue(rooms.length > 0,"no-class",404);
+    const targetLearner = actor.role === "student" ? actor.owner : field(String(args.learner || ""),64);
+    requireValue(targetLearner,"forbidden",403);
+    const now = Number.isSafeInteger(args.now) && args.now > 0 ? args.now : Date.now();
+    const dayMs = 86_400_000;
+    const rows = await db.all(
+      "SELECT a.release_id,a.mode,a.idx,a.attempt,a.answered_at,a.first_verdict,COALESCE(v.verdict,a.verdict) AS verdict,json_extract(r.content,'$.title') AS title,json_extract(r.content,'$.questions['||a.idx||'].prompt') AS prompt FROM studio_progress a LEFT JOIN studio_reviews v USING(release_id,learner,mode,idx) JOIN studio_releases r ON a.release_id=r.sequence WHERE a.learner=? AND r.class_id IN (" + rooms.map(() => "?").join(",") + ")" + (actor.role === "teacher" ? " AND r.owner=?" : "") + " ORDER BY a.answered_at DESC",
+      actor.role === "teacher" ? [targetLearner,...rooms,actor.owner] : [targetLearner,...rooms]
+    );
+    const lastActivityAt = rows.length ? Math.max(...rows.map(r => r.answered_at || 0)) : null;
+    const absenceDays = lastActivityAt ? Math.max(0,Math.floor((now - lastActivityAt) / dayMs)) : 0;
+    const candidates = rows.map(r => {
+      const daysSince = Math.max(0,Math.floor((now - (r.answered_at || now)) / dayMs));
+      const intervalDays = ["incorrect","partial"].includes(r.verdict) ? 1 : ((r.attempt || 1) > 1 || r.first_verdict !== "correct") ? 3 : 7;
+      const due = daysSince >= intervalDays || ["incorrect","partial"].includes(r.verdict);
+      const priority = ["incorrect","partial"].includes(r.verdict) ? 0 : intervalDays === 3 ? 1 : 2;
+      return {
+        release:r.release_id,title:r.title,mode:r.mode,idx:r.idx,prompt:r.prompt,
+        verdict:r.verdict,daysSince,intervalDays,due,priority,
+        reason:priority === 0 ? "پاسخ قبلی نیاز به مرور داشت" : priority === 1 ? "با تلاش دوباره یا کمک حل شد" : "سررسید تثبیت یادداری"
+      };
+    }).filter(c => c.due).sort((a,b) => a.priority - b.priority || b.daysSince - a.daysSince).slice(0,3);
+
+    return {
+      learner:targetLearner,
+      absenceDays,
+      returningAfterAbsence:absenceDays >= 3,
+      queue:candidates,
+      summary:candidates.length
+        ? (absenceDays >= 3 ? "خوش برگشتی پس از " + absenceDays + " روز! " : "") + candidates.length + " سؤال کوتاه برای مرور زمان‌بندی‌شده آماده است."
+        : "همهٔ درس‌های بررسی‌شده در وضعیت پایدارند و مرور عقب‌افتاده‌ای وجود ندارد."
+    };
+  }
+  if (toolName === "record_pedagogical_praise") {
+    const rooms = (actor.classes || []).map(c => String(c.id));
+    const classId = String(args.classId || (rooms.length === 1 ? rooms[0] : ""));
+    requireValue(classId && rooms.includes(classId),"forbidden",403);
+    const learner = field(String(args.learner || ""),64);
+    const trait = args.trait;
+    requireValue(["persistence","curiosity","accuracy","help-seeking","growth"].includes(trait),"invalid",400);
+    const message = field(args.message,350);
+    requireValue(!piiPattern.test(message),"personal-info",422);
+    const visibleToParent = args.visibleToParent !== false ? 1 : 0;
+    const now = Date.now();
+    const noteId = "ped-" + now.toString(36) + "-" + Math.abs(Math.floor(Math.random() * 1e6)).toString(36);
+    await db.run(
+      "INSERT INTO studio_pedagogy_notes(id,class_id,learner,author,author_role,kind,trait,message,visible_to_parent,visible_to_student,created_at) VALUES(?,?,?,?,?,'praise',?,?,?,1,?)",
+      [noteId,classId,learner,actor.owner,"teacher",trait,message,visibleToParent,now]
+    );
+    return {noteId,kind:"praise",classId,learner,trait,message,visibleToParent:Boolean(visibleToParent),createdAt:now};
+  }
+  if (toolName === "set_learning_habit_or_break") {
+    const rooms = (actor.classes || []).map(c => String(c.id));
+    const classId = args.classId ? String(args.classId) : (rooms.length === 1 ? rooms[0] : null);
+    requireValue(classId && rooms.includes(classId),"no-class",404);
+    const learner = actor.role === "student" ? actor.owner : field(String(args.learner || ""),64);
+    requireValue(learner,"forbidden",403);
+    const mood = args.mood || "calm";
+    requireValue(["calm","tired","frustrated","curious"].includes(mood),"invalid",400);
+    const habit = args.habit ? field(args.habit,240) : "";
+    if (habit) requireValue(!piiPattern.test(habit),"personal-info",422);
+    const responses = {
+      tired:"اشکالی ندارد اگر خسته شدی؛ یک استراحت ۵ دقیقه‌ای بکن، آب بنوش و هر وقت آماده بودی بدون از دست رفتن تلاشت برگرد.",
+      frustrated:"وقتی سؤالی سخت است، کلافه‌شدن طبیعی است. نفس عمیق بکش؛ بعد از استراحت کوتاه با یک قدم خیلی کوچک دوباره امتحان می‌کنیم.",
+      curious:"این کنجکاوی عالی است! یک سؤال کوتاه انتخاب کن و با حوصله بررسی‌اش کنیم.",
+      calm:"عالی؛ با آرامش و بدون عجله قدم‌به‌قدم پیش می‌رویم."
+    };
+    const message = habit || responses[mood];
+    const now = Date.now();
+    const noteId = "hab-" + now.toString(36) + "-" + Math.abs(Math.floor(Math.random() * 1e6)).toString(36);
+    await db.run(
+      "INSERT INTO studio_pedagogy_notes(id,class_id,learner,author,author_role,kind,trait,message,visible_to_parent,visible_to_student,created_at) VALUES(?,?,?,?,?,'habit-goal',?,?,1,1,?)",
+      [noteId,classId,learner,actor.owner,actor.role,mood,message,now]
+    );
+    return {
+      noteId,kind:"habit-goal",classId,learner,mood,
+      supportiveMessage:responses[mood],
+      habit:message,
+      gradePenalty:false,
+      suggestShortBreak:["tired","frustrated"].includes(mood),
+      createdAt:now
+    };
+  }
+  if (toolName === "share_family_guidance") {
+    const rooms = (actor.classes || []).map(c => String(c.id));
+    const classId = String(args.classId || (rooms.length === 1 ? rooms[0] : ""));
+    requireValue(classId && rooms.includes(classId),"forbidden",403);
+    const learner = field(String(args.learner || ""),64);
+    const topic = field(args.topic,120);
+    const activity = field(args.activity,350);
+    requireValue(!piiPattern.test(topic) && !piiPattern.test(activity),"personal-info",422);
+    const now = Date.now();
+    const noteId = "fam-" + now.toString(36) + "-" + Math.abs(Math.floor(Math.random() * 1e6)).toString(36);
+    await db.run(
+      "INSERT INTO studio_pedagogy_notes(id,class_id,learner,author,author_role,kind,trait,message,visible_to_parent,visible_to_student,created_at) VALUES(?,?,?,?,?,'family-tip',?,?,1,0,?)",
+      [noteId,classId,learner,actor.owner,"teacher",topic,activity,now]
+    );
+    return {noteId,kind:"family-tip",classId,learner,topic,activity,visibleToParent:true,visibleToStudent:false,createdAt:now};
+  }
+  if (toolName === "get_pedagogical_journal") {
+    if (actor.role === "student") {
+      requireValue(actor.owner,"forbidden",403);
+      const notes = await db.all(
+        "SELECT id,class_id AS classId,kind,trait,message,created_at AS createdAt FROM studio_pedagogy_notes WHERE learner=? AND visible_to_student=1 ORDER BY created_at DESC LIMIT 30",
+        [actor.owner]
+      );
+      return {role:"student",notes};
+    }
+    if (actor.role === "parent") {
+      const children = actor.children || [];
+      if (!children.length) return {role:"parent",notes:[]};
+      const notes = await db.all(
+        "SELECT id,class_id AS classId,learner,kind,trait,message,created_at AS createdAt FROM studio_pedagogy_notes WHERE learner IN (" + children.map(() => "?").join(",") + ") AND visible_to_parent=1 ORDER BY created_at DESC LIMIT 50",
+        children
+      );
+      return {role:"parent",notes};
+    }
+    const rooms = (actor.classes || []).map(c => String(c.id));
+    if (!rooms.length) return {role:"teacher",notes:[],openEscalations:[]};
+    const scopedRooms = args.classId ? (rooms.includes(String(args.classId)) ? [String(args.classId)] : []) : rooms;
+    requireValue(scopedRooms.length > 0,"forbidden",403);
+    const placeholders = scopedRooms.map(() => "?").join(",");
+    const notes = await db.all(
+      "SELECT id,class_id AS classId,learner,author_role AS authorRole,kind,trait,message,visible_to_parent AS visibleToParent,visible_to_student AS visibleToStudent,created_at AS createdAt FROM studio_pedagogy_notes WHERE class_id IN (" + placeholders + ") ORDER BY created_at DESC LIMIT 60",
+      scopedRooms
+    );
+    const openEscalations = await db.all(
+      "SELECT id,class_id AS classId,release_id AS releaseId,learner,category,status,created_at AS createdAt FROM studio_escalations WHERE class_id IN (" + placeholders + ") AND status='open' ORDER BY created_at DESC",
+      scopedRooms
+    );
+    return {role:"teacher",notes,openEscalations};
   }
   requireValue(false,"unknown-tool",404);
 }

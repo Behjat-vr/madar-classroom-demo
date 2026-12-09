@@ -40,9 +40,22 @@ CREATE TABLE IF NOT EXISTS studio_escalations (
  status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','resolved')),
  created_at INTEGER NOT NULL, resolved_at INTEGER
 );
+CREATE TABLE IF NOT EXISTS studio_scaffolds (
+ release_id INTEGER NOT NULL, learner TEXT NOT NULL, mode TEXT NOT NULL, idx INTEGER NOT NULL,
+ rung INTEGER NOT NULL CHECK(rung BETWEEN 1 AND 3), hint_text TEXT NOT NULL, created_at INTEGER NOT NULL,
+ PRIMARY KEY(release_id,learner,mode,idx,rung)
+);
+CREATE TABLE IF NOT EXISTS studio_pedagogy_notes (
+ id TEXT PRIMARY KEY, class_id TEXT NOT NULL, learner TEXT NOT NULL, author TEXT NOT NULL,
+ author_role TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('praise','habit-goal','family-tip')),
+ trait TEXT NOT NULL, message TEXT NOT NULL,
+ visible_to_parent INTEGER NOT NULL DEFAULT 1, visible_to_student INTEGER NOT NULL DEFAULT 1,
+ created_at INTEGER NOT NULL
+);
 CREATE INDEX IF NOT EXISTS studio_class ON studio_releases(class_id,sequence);
 CREATE INDEX IF NOT EXISTS studio_packs_class ON studio_packs(class_id,status,approved_at);
 CREATE INDEX IF NOT EXISTS studio_escalations_class ON studio_escalations(class_id,status,created_at);
+CREATE INDEX IF NOT EXISTS studio_pedagogy_learner ON studio_pedagogy_notes(learner,kind,created_at);
 `, rooms: `CREATE TABLE IF NOT EXISTS studio_rooms (
   id TEXT PRIMARY KEY, teacher_hash TEXT NOT NULL, name TEXT NOT NULL
 );

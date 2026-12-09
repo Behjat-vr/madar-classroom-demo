@@ -130,6 +130,25 @@ test("public studio Durable Object runs prepare-pack and publish-pack and forwar
   assert.equal(pReport.results.length,1);
   assert.equal(pReport.summary.averageScore,20);
 
+  // بررسی ابزارهای تربیتی روی Durable Object (داربست، تشویق، توصیهٔ خانگی و دفترچهٔ تربیتی)
+  const studentId = pReport.results[0].learner;
+  const scaffold = await (await callDO({action:"call-tool",tool:"scaffold_student_step",args:{release:1,mode:"practice",idx:1,rung:1}},member.student)).json();
+  assert.equal(scaffold.rung,1);
+  assert.equal(scaffold.suggestAdultHelp,false);
+
+  const praised = await (await callDO({action:"call-tool",tool:"record_pedagogical_praise",args:{classId,learner:studentId,trait:"persistence",message:"پشتکار عالی در تمرین‌ها!"}},teacherToken)).json();
+  assert.equal(praised.kind,"praise");
+
+  const homeTip = await (await callDO({action:"call-tool",tool:"share_family_guidance",args:{classId,learner:studentId,topic:"جمع",activity:"امشب دو سؤال جمع با اشیای واقعی در خانه بازی کنید."}},teacherToken)).json();
+  assert.equal(homeTip.kind,"family-tip");
+
+  const sJournal = await (await callDO({action:"call-tool",tool:"get_pedagogical_journal",args:{}},member.student)).json();
+  assert.ok(sJournal.notes.some(n => n.kind === "praise"));
+  assert.ok(!sJournal.notes.some(n => n.kind === "family-tip"));
+
+  const pJournal = await (await callDO({action:"call-tool",tool:"get_pedagogical_journal",args:{}},member.parent)).json();
+  assert.ok(pJournal.notes.some(n => n.kind === "family-tip"));
+
   // بررسی مسیر /api/tutor/conversation روی Worker با توکن معلم (اجرای ابزار بدون مصرف سهمیهٔ AI)
   let aiCalled = false;
   const workerEnv = {
