@@ -1,0 +1,238 @@
+"use strict";
+(() => {
+  const section = document.querySelector("[data-conversation]");
+  if (!section) return;
+  const practice = document.getElementById(section.dataset.conversation);
+  const hostedEndpoint = location.protocol === "https:" && document.body.dataset.conversationApi;
+  const endpoint = hostedEndpoint || "/api/tutor/conversation";
+  const isStatic = !hostedEndpoint && (document.body.hasAttribute("data-static-demo") || location.hostname.endsWith(".github.io") || location.protocol === "file:");
+  section.dataset.live = String(!isStatic);
+
+  function element(tag, text) {
+    const node = document.createElement(tag);
+    if (text) node.textContent = text;
+    return node;
+  }
+  function button(label) {
+    const node = element("button",label);
+    node.type = "button";
+    return node;
+  }
+
+  const talk = button("گفت‌وگو با ژلی");
+  const train = button("تمرین و سنجش");
+  const switcher = element("div");
+  switcher.className = "talk-modes";
+  switcher.append(talk,train);
+  const card = element("div");
+  card.className = "talk-card";
+  const boardNote = element("p");
+  boardNote.className = "talk-board";
+  boardNote.hidden = true;
+  const log = element("div");
+  log.className = "talk-log";
+  log.setAttribute("role","log");
+  log.setAttribute("aria-label","گفت‌وگوی این جلسه");
+  const form = element("form");
+  const field = element("textarea");
+  field.rows = 2;
+  field.maxLength = 480;
+  field.required = true;
+  field.id = "teacher-question";
+  field.placeholder = "از کجا شروع کنیم؟";
+  const label = element("label","حرف تو");
+  label.htmlFor = field.id;
+  const send = button("بفرست ←");
+  send.type = "submit";
+  const status = element("small");
+  status.setAttribute("role","status");
+  const note = element("small","پیام و شش رفت‌وبرگشت اخیر برای مدل فرستاده می‌شود. نام، شماره و نشانی را ننویس.");
+  form.append(label,field,send,status,note);
+  card.append(boardNote,log,form);
+  section.append(element("h2","با ژلی حرف بزن"),switcher,card);
+
+  let history = [];
+  let active = null;
+  let independent = false;
+  let availableBoard = null;
+  let selectedBoard = null;
+  let retryUntil = 0;
+  let retryTimer;
+  let queued = null;
+  const workArea = element("div");
+  card.insertBefore(workArea,form);
+  const work = mountTeacherWork(workArea,text => {
+    message("assistant",text);
+    history = [...history,{role:"assistant",text}].slice(-12);
+  },() => {selectedBoard = null; boardNote.hidden = true;});
+  function message(who,text) {
+    const row = element("div");
+    row.className = "talk-row " + who;
+    row.append(element("strong",who === "user" ? "تو" : "ژلی"),element("p",text));
+    log.append(row);
+    log.scrollTop = log.scrollHeight;
+    return row;
+  }
+  function updateSend() {
+    const text = field.value.trim();
+    send.disabled = field.readOnly || (Date.now() < retryUntil && !work.accepts(text) && !work.localRequest(text));
+  }
+  function controls() {
+    field.readOnly = independent || !!active;
+    updateSend();
+    work.setLocked(independent || !!active);
+  }
+  function countdown() {
+    clearTimeout(retryTimer);
+    const seconds = Math.ceil((retryUntil - Date.now()) / 1000);
+    controls();
+    if (seconds > 0) {
+      status.textContent = "مدل مشغول است. " + seconds.toLocaleString("fa") + (queued
+        ? " ثانیهٔ دیگر یک بار خودم دوباره می‌فرستم. برای لغو، متن را ویرایش کن یا به تمرین برگرد."
+        : " ثانیه تا ارسال دوباره.");
+      retryTimer = setTimeout(countdown,Math.min(1000,retryUntil - Date.now()));
+      return;
+    }
+    const text = queued;
+    queued = null;
+    if (text && field.value.trim() === text && card.getClientRects().length && !document.hidden) submit(text,false);
+    else status.textContent = "حالا می‌توانی پیامت را دوباره بفرستی.";
+  }
+  function cancelRetry() {
+    if (!queued) return;
+    queued = null;
+    countdown();
+  }
+  function mode(chat) {
+    if (chat && independent) return;
+    if (!chat) cancelRetry();
+    if (chat && card.hidden) {
+      selectedBoard = availableBoard;
+      boardNote.hidden = !selectedBoard;
+      boardNote.textContent = selectedBoard ? "روی تخته • " + selectedBoard.description : "";
+      work.showBoard(!!selectedBoard);
+    }
+    card.hidden = !chat;
+    practice.hidden = chat;
+    talk.setAttribute("aria-pressed",String(chat));
+    train.setAttribute("aria-pressed",String(!chat));
+  }
+  section.addEventListener("teacher-board", e => { availableBoard = e.detail; });
+  section.addEventListener("teacher-exam", e => {
+    independent = e.detail;
+    talk.disabled = independent;
+    if (independent) {
+      active?.abort();
+      mode(false);
+    }
+    controls();
+  });
+  talk.onclick = () => mode(true);
+  train.onclick = () => mode(false);
+  message("assistant","سلام، من ژلی‌ام. دوست داری روی کدوم قسمت از کسرها با هم کار کنیم؟ می‌تونی سؤالت رو بپرسی یا ازم تمرین و تکلیف بخوای.");
+  mode(!isStatic);
+  if (isStatic) status.textContent = "این دمو تمرین و سنجش دارد. برای صحبت با ژلی نسخهٔ سروری مدرسه را باز کن.";
+  controls();
+
+  async function submit(text,canRetry = true) {
+    if (!text || active || independent) return;
+    const localRequest = work.localRequest(text,selectedBoard?.skill);
+    const useLocalRequest = localRequest && (isStatic || !history.length || Date.now() < retryUntil || /تحویل/.test(text));
+    if (useLocalRequest || work.accepts(text)) {
+      cancelRetry();
+      message("user",text);
+      history = [...history,{role:"user",text}].slice(-12);
+      field.value = ""; status.textContent = "";
+      if (useLocalRequest) await localRequest();
+      else await work.handle(text);
+      return;
+    }
+    if (isStatic) { status.textContent = "برای تمرین یا تکلیف، موضوع و دکمهٔ آن را انتخاب کن."; return; }
+    if (Date.now() < retryUntil) return;
+    const externalBoard = selectedBoard;
+    const board = externalBoard || work.board();
+    const controller = new AbortController();
+    active = controller;
+    const timeout = setTimeout(() => controller.abort(),23000);
+    controls();
+    const row = message("user",text);
+    let delivered = false;
+    status.textContent = "ژلی دارد به حرفت فکر می‌کند…";
+    try {
+      const body = {text,history,activities:true,editor:{...work.settings(),board:!!document.getElementById("lab-skill")}};
+      if (board) body.practice = {skill:board.skill,round:board.round,phase:board.phase};
+      const response = await fetch(endpoint,{
+        method:"POST", headers:{"Content-Type":"application/json"},
+        signal:controller.signal, body:JSON.stringify(body),
+        credentials:hostedEndpoint ? "omit" : "same-origin",redirect:"error"
+      });
+      const data = await response.json();
+      controller.signal.throwIfAborted();
+      if (!response.ok || !data.reply?.text) {
+        if (localRequest && data.error === "conversation-unavailable") {
+          work.setLocked(false);
+          await localRequest();
+          delivered = true; field.value = ""; status.textContent = "";
+          return;
+        }
+        const delay = Number(data.retryIn) || (data.reason === "provider-503" ? 3 : 0);
+        if (delay > 0) {
+          retryUntil = Date.now() + delay * 1000;
+          if (canRetry && delay <= 65 && !card.hidden && !independent) queued = text;
+          countdown();
+        } else {
+          const errors = {
+            "daily-quota":"سهمیهٔ رایگان گفت‌وگوی امروز تمام شد. تمرین و سنجش در دسترس است و فردا می‌توانی دوباره با ژلی حرف بزنی.",
+            "personal-info":"اطلاعات تماس را بردار و دوباره بفرست.",
+            "independent-assessment":"سنجش مستقل کارگاه جمع کسرها هنوز باز است. پس از پایان آن می‌توانی پیامت را بفرستی.",
+            "offline":"اتصال مدل در پنل مدیر مدرسه به تنظیم نیاز دارد. پیامت در کادر مانده است."
+          };
+          status.textContent = errors[data.error] || "مدل پاسخ نداد. می‌توانی همین پیام را دوباره بفرستی.";
+        }
+        return;
+      }
+      history = [...history,{role:"user",text},{role:"assistant",text:data.reply.text}].slice(-12);
+      message("assistant",data.reply.text);
+      delivered = true;
+      if (field.value.trim() === text) field.value = "";
+      if (data.reply.activity) {
+        work.setLocked(false);
+        if (data.reply.activity.kind === "settings") work.configure(data.reply.activity);
+        else if (data.reply.activity.kind === "board") work.openBoard(data.reply.activity.mode,data.reply.activity.skill);
+        else await work.task(data.reply.activity.kind,data.reply.activity.skill,data.reply.activity.count,data.reply.activity.days);
+      } else if (board && data.source === "model") {
+        if (externalBoard) section.dispatchEvent(new CustomEvent("teacher-guidance",{detail:externalBoard}));
+        else await work.guidance(board);
+      }
+      status.textContent = "";
+    } catch {
+      status.textContent = "پاسخ به دستت نرسید. پیامت در کادر مانده و می‌توانی دوباره بفرستی.";
+    } finally {
+      clearTimeout(timeout);
+      if (!delivered) row.remove();
+      active = null;
+      controls();
+      if (!card.hidden) field.focus({preventScroll:true});
+    }
+  }
+  form.onsubmit = e => { e.preventDefault(); submit(field.value.trim()); };
+  field.addEventListener("input",() => {cancelRetry();updateSend();});
+  field.onkeydown = e => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      form.requestSubmit();
+    }
+  };
+  section.addEventListener("teacher-question", e => {
+    if (isStatic || independent || !availableBoard) return;
+    e.preventDefault();
+    mode(true);
+    if (active || field.value.trim()) {
+      status.textContent = active ? "پاسخ پیام قبلی در راه است. سؤالت روی تخته می‌ماند." : "یک پیام در کادر گفت‌وگو داری. سؤالت هم روی تخته مانده است.";
+      return;
+    }
+    field.value = e.detail.text;
+    e.detail.transferred = true;
+    submit(e.detail.text);
+  });
+})();

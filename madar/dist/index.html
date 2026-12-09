@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f8ef"><title>SLVR | مدرسه‌ی ژلی</title>
+  <meta name="description" content="محیط آزمایشی معلم خصوصی ژلی برای مدرسه‌ی داخل بازی مؤسسه تربیتی فرهنگی SLVR">
+  <link rel="icon" href="assets/school-mark.svg"><script src="landing-route.js"></script>
+  <link rel="stylesheet" href="play.css"><link rel="stylesheet" href="school-world.css">
+  <script defer src="tutor-engine.js"></script><link rel="stylesheet" href="teacher-chat.css"><script defer src="teacher-work.js"></script><script defer src="teacher-chat.js"></script>
+  <script defer src="play.js"></script><script defer src="agent-lab.js"></script>
+</head>
+<body><a class="skip" href="#world">رفتن به کلاس</a>
+<header class="campus-head"><nav><a class="brand" href="#world"><img src="assets/school-mark.svg" width="42" height="42" alt=""><span>مدرسه‌ی ژلی</span></a>
+<div class="links"><a href="#lab">آزمایشگاه ایجنت</a><a href="#moods">بازی‌خانه</a></div>
+<a class="school" href="panel.html">پنل مدرسه <b>↗</b></a></nav></header>
+<main>
+<section class="hero" id="world"><div class="intro"><div class="imprint"><span dir="ltr">SLVR</span> مؤسسه تربیتی فرهنگی</div>
+<h1>یک کلاس،<br><em>یک ژلی!</em></h1>
+<p>ژلی، معلم خصوصی تو در مدرسه‌ی بازی است. یک کسر را حل کن؛ اگر جایی گیر کردی، با هم از همان‌جا شروع می‌کنید.</p>
+<div class="actions"><a class="start" href="class.html#tutor">ورود به کلاس ژلی <b>←</b></a><a class="quiet" href="#lab">آزمودن ایجنت ↓</a></div>
+<small class="context">این سایت محیط تست ژلی برای مدرسه‌ی داخل بازی است. <a href="school-scene.html">ورود به صحنه‌ی آزمایشی ←</a></small></div>
+<div class="board"><div class="boardtop"><span><i></i> زنگ ریاضی</span><span lang="en" dir="ltr">JELLY CLASSROOM</span></div>
+<div class="stage"><canvas id="toy" tabindex="0" aria-label="ژلی و توپ کاموایی؛ با کلید فاصله توپ را پرتاب کن"></canvas>
+<button id="throw" type="button" class="throw">پرتاب توپ ↗</button></div><div class="ledge" aria-hidden="true"><i></i><i></i></div></div></section>
+<section class="lab" id="lab" aria-label="کلاس گفت‌وگو و تمرین"><section data-conversation="lab-exercise"></section>
+<div id="lab-exercise"><div class="lab-heading"><h2>یک سؤال از تخته</h2><a href="reference.html">کارگاه جمع کسرها ←</a></div>
+<div class="experiment"><div class="problem"><div class="switch" aria-label="انتخاب حالت"><button type="button" data-mode="practice" aria-pressed="true">تمرین با ژلی</button><button type="button" data-mode="assessment" aria-pressed="false">سنجش مستقل</button></div>
+<label class="skill-picker">مهارت <select id="lab-skill"><option value="0">خواندن کسر</option><option value="1">مقایسه‌ی کسرها</option><option value="2">جمع هم‌مخرج</option></select></label><h3 id="problem-title"></h3><div id="sample-bar" class="sample-bar" role="img"></div><form id="lab-form"><label id="lab-answer-label" for="lab-answer">جواب تو</label><div><input id="lab-answer" dir="auto" placeholder="پاسخت را بنویس" required maxlength="480" autocomplete="off"><button id="lab-submit" type="submit">بررسی جواب</button></div><small id="lab-help-note" hidden>پرسش متنی را همراه با شکل یا عددهای تخته برای ژلی می‌فرستی. اطلاعات شخصی ننویس.</small></form></div>
+<div class="observation"><span class="overline">پاسخ موتور درس</span><h3>ژلی چه می‌گوید؟</h3><p id="lab-reply" aria-live="polite"></p><small id="lab-result" role="status"></small><div class="lab-buttons"><button id="lab-hint" type="button">یک سرنخ می‌خواهم</button><button id="lab-next" type="button" hidden>سؤال تازه ←</button></div></div></div></div></section>
+<section class="chapter" id="moods"><div><span class="overline">زنگ تفریح</span><h2>ژلی چه حالی داره؟</h2><p>یک حس برای ژلی انتخاب کن و به چشم‌هایش نگاه کن.</p><div class="pills" id="choices"><button data-mood="happy" aria-pressed="true">شاد</button><button data-mood="curious" aria-pressed="false">کنجکاو</button><button data-mood="sleepy" aria-pressed="false">خواب‌آلود</button></div></div><canvas id="feeling" aria-label="چهره‌ی ژلی"></canvas></section>
+<section class="chapter studio" id="studio"><div><span class="overline">استودیوی پرتره</span><h2>یادگاری از مدرسه</h2><p>پس‌زمینه را انتخاب کن و عکس ژلی را با خودت ببر.</p><div class="pills" id="colors"><button data-color="mint" aria-pressed="true">نعنایی</button><button data-color="lilac" aria-pressed="false">یاسی</button><button data-color="peach" aria-pressed="false">هلویی</button></div><button id="save">ذخیره‌ی عکس ↓</button><small id="status" role="status"></small></div><div class="photo"><canvas id="portrait" width="640" height="640" aria-label="پیش‌نمایش پرتره"></canvas><strong>ژلی در بازی‌خانه‌ی مدار</strong></div></section>
+</main><footer><span>مدرسه‌ی ژلی · SLVR</span><a href="evaluation.html">میز ارزیابی ایجنت</a><a href="class.html#homework">تکلیف‌های من ←</a></footer></body></html>

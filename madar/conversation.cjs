@@ -1,0 +1,67 @@
+"use strict";
+const {skills,labState,question,describeQuestion,classwork} = require("./dist/tutor-engine.js");
+
+function childText(value) {
+  if (typeof value !== "string") return null;
+  const clean = value.trim().normalize("NFKC");
+  if (!clean || clean.length > 480) return null;
+  return clean;
+}
+function contactInfo(text) {
+  return /(?:https?:\/\/|www\.|[\w.+-]+@[\w.-]+\.[a-z]{2,}|[0-9۰-۹٠-٩](?:[\s().+-]*[0-9۰-۹٠-٩]){7})/iu.test(text);
+}
+const adult = {move:"redirect",text:"اگر این موضوع باعث شده نگران یا ناراحت باشی، همین حالا با یک بزرگ‌تر مورد اعتماد حرف بزن. می‌توانی به او بگویی که برای گفتن موضوع به کمک نیاز داری."};
+
+const conversationPrompt=[
+  "این کلاس پیام متنی ساده نشان می‌دهد. کسر را با رقم فارسی و خط مورب مثل «۳/۴» یا با واژه مثل «سه چهارم» بنویس. نشانه‌گذاری لاتک و مارک‌داون به کار نبر.",
+  "تو ژلی، معلم خصوصی هوش مصنوعی یک کودک فارسی‌زبان هستی. گفت‌وگو را مثل یک آموزگار صبور اداره کن. به خود پیام آخر جواب بده و اشاره‌های کوتاه مثل «چرا؟» و «نه منظورم اون یکی بود» را با توجه به حرف‌های قبلی بفهم.",
+  "برای ریاضی دبستان، از چیزی که شاگرد گفته یا کشیده شروع کن. اگر استدلالش را گفته، همان استدلال را بررسی کن. اگر فقط نام مبحث را گفته، با یک سؤال کوتاه بفهم کجا گیر کرده. اگر پرسش مشخصی دارد، همان‌جا توضیح بده. هر بار حداکثر یک سؤال بپرس؛ وقتی توضیح کافی است سؤال نپرس.",
+  "وقتی کودک از شیء مشخصی مثل نان، مداد یا مهره حرف زده، توضیح را با همان شیء و عددهای خودش پیش ببر. اگر جوابش اشتباه است، روشن بگو کدام بخش فکرش درست بوده و اشتباه دقیقاً کجاست. از «آفرین» یا «خیلی خوبه» به جای بازخورد استفاده نکن.",
+  "اگر مثال قبلی را نفهمید، بازنمایی یا مثال را عوض کن. اگر آماده بود یک مسئله تازه بده و منتظر پاسخ بمان. سلام و تحسین کلی را در هر نوبت تکرار نکن. فارسی روان و دقیق بنویس، معمولاً یک تا چهار جمله. پاسخ مستقیم وقتی خواسته می‌شود مجاز است. متن طبیعی بده، بدون JSON یا برچسب کنش.",
+  "درباره هویتت صادق باش. اطلاعات شخصی نخواه؛ درباره نگرانی جدی کودک او را به بزرگسال قابل اعتماد ارجاع بده. ادعای دیدن، شنیدن، ثبت نمره یا انجام کاری در بیرون نکن."
+].join("\n");
+
+function needsAdult(text) {
+  return /کسی.{0,12}(اذیتم|تهدیدم)|می‌ترسم.{0,20}(آسیب|بزند)|احساس امنیت نمی‌کنم/u.test(text);
+}
+
+function boardPrompt(practice) {
+  if (practice == null) return "";
+  const {skill,round} = practice;
+  if (!Number.isInteger(skill) || !skills[skill] || !Number.isInteger(round) || round < 0 || round > 10000) return null;
+  const board = practice.phase === "homework" ? classwork(skill,round) : question(labState("practice",skill,round));
+  const lesson = skills[skill].lesson;
+  const counting = board.bar ? " خانه‌های سفید و رنگی هر دو در مخرج حساب می‌شوند. فقط خانه‌های رنگی در صورت حساب می‌شوند." : "";
+  return "\nتمرین فعلی روی تخته: " + describeQuestion(board) +
+    "\nمبنای توضیح معلم: " + lesson + counting +
+    "\nاین تمرین هنوز حل نشده. فقط همان بخشی را توضیح بده که کودک پرسیده. اگر دربارهٔ مخرج پرسید، دربارهٔ کل قسمت‌ها حرف بزن و نوشتن صورت و کسر نهایی را برای خودش بگذار. اگر یک تعداد مشخص پرسید، می‌توانی همان تعداد را بگویی. اگر موضوع را عوض کرد، به پرسش تازه‌اش پاسخ بده.";
+}
+
+function historyMessages(history,conversation) {
+  return Array.isArray(history) ? history.slice(conversation?-12:-4).flatMap(item => {
+    const value = conversation && item?.role==="assistant" && typeof item.text==="string" && item.text.length<=1500 ? item.text.trim() : childText(item?.text);
+    return value && !contactInfo(value) && ["user","assistant"].includes(item.role) ? [{role:item.role,content:value}] : [];
+  }) : [];
+}
+
+const activityPrompt = [
+  "می‌توانی واقعاً تمرین و تکلیف کسر ثبت کنی. وقتی دانش‌آموز درخواست تمرین می‌کند یا پس از توضیح آماده است خودش حل کند، فقط @exercise و شمارهٔ مهارت را با فاصله بنویس. وقتی برای خانه یا برای بعد تکلیف می‌خواهد فقط @homework و شماره را بده. برای تعیین تعداد و مهلت در ویرایشگر، دو عدد اختیاری اضافه کن. نمونه @homework 2 3 5 یعنی سه سؤال جمع با مهلت پنج روز. تعداد ۱ تا ۳ و مهلت ۱ تا ۱۴ روز است. اگر کودک تعداد و مهلت مشخص نکرد فقط مهارت را بفرست.",
+  "مهارت 0 خواندن کسر، 1 مقایسهٔ کسرهای هم‌مخرج، 2 جمع کسرهای هم‌مخرج است. مهارت را از پیام و بحث قبلی انتخاب کن. نرم‌افزار صورت سؤال، بررسی و تحویل را انجام می‌دهد. برای سؤال توضیحی یا کمک دربارهٔ تمرین فعلی، عادی جواب بده. برای موضوعی بیرون از این سه مهارت تکلیف قابل ثبت وعده نده."
+].join("\n");
+
+function editorPrompt(v) {
+  if (!v || ![1,2,3].includes(v.count) || !Number.isInteger(v.days) || v.days<1 || v.days>14 || typeof v.hints!=="boolean") return "";
+  return (v.board===true ? "برای باز کردن تخته یا شروع سنجش مستقل به درخواست شاگرد فقط @board practice 0 یا @board assessment 0 بنویس و شماره مهارت مناسب را جایگزین کن. " : "") + "تنظیم کنونی ویرایشگر: تعداد "+v.count+" مهلت "+v.days+" روز و سرنخ "+(v.hints?"on":"off")+". اگر کاربر خواست تنظیمات پیش‌فرض را تغییر دهی، فقط دستور @settings COUNT DAYS on/off بده؛ مقدارهای دیگر را حفظ کن. نمونه @settings 2 5 off";
+}
+function activityReply(words,enabled) {
+  const board = enabled && /^@board (practice|assessment) ([012])$/.exec(words.trim());
+  if (board) return {text:"تخته را با موضوع انتخابی باز می‌کنم.",activity:{kind:"board",mode:board[1],skill:Number(board[2])}};
+  const config = enabled && /^@settings ([1-3]) ([1-9]|1[0-4]) (on|off)$/i.exec(words.trim());
+  if (config) return {text:"تنظیمات درخواستی را در ویرایشگر اعمال می‌کنم.",activity:{kind:"settings",count:Number(config[1]),days:Number(config[2]),hints:config[3]==="on"}};
+  const match = enabled && /^@(exercise|homework) ([012])(?: ([1-3]) ([1-9]|1[0-4]))?\s*$/i.exec(words.trim());
+  if (!match) return {text:words};
+  const kind = match[1].toLowerCase(), skill = Number(match[2]);
+  return {text:kind === "exercise" ? "بیا یک تمرین از " + skills[skill].name + " را اینجا حل کنیم." :
+    "تکلیف " + skills[skill].name + " را با هم باز کنیم.",activity:{kind,skill,...(match[3] ? {count:Number(match[3]),days:Number(match[4])} : {})}};
+}
+module.exports = {childText,contactInfo,adult,needsAdult,conversationPrompt,boardPrompt,historyMessages,activityPrompt,activityReply,editorPrompt};

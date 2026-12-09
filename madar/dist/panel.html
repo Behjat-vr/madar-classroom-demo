@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>مدرسه‌ی آزمایشی SLVR</title>
+  <link rel="icon" href="assets/school-mark.svg">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="tutor.css">
+  <link rel="stylesheet" href="panel.css">
+  <script defer src="icons.js"></script>
+  <script defer src="tutor-engine.js"></script>
+  <script defer src="panel.js"></script>
+  <link rel="stylesheet" href="campus.css">
+</head>
+<body>
+  <header class="topbar"><div class="nav-inner school-nav">
+    <a class="brand" href="index.html"><img src="assets/school-mark.svg" width="42" height="42" alt=""><span>مدرسه‌ی ژلی</span></a>
+    <a class="school-class" href="index.html#tutor">کلاس ژلی <i data-icon="left"></i></a>
+    <button class="hint" id="school-logout" hidden>خروج</button>
+  </div></header>
+  <main class="shell school-shell">
+    <header class="school-hero">
+      <img src="assets/jelly-class.webp" alt="" width="68" height="68">
+      <div><p>مدرسه‌ی آزمایشی SLVR</p><h1 id="school-title">ورود به مدرسه</h1><p id="school-subtitle">با حساب مدرسه وارد شوید.</p></div>
+    </header>
+    <nav id="school-tabs" class="school-tabs" aria-label="بخش‌های پنل" hidden></nav>
+    <p id="school-notice" role="status" hidden></p>
+    <div id="school-content"></div>
+  </main>
+  <noscript>برای کار با پنل مدرسه جاوااسکریپت مرورگر را روشن کنید.</noscript>
+</body>
+</html>

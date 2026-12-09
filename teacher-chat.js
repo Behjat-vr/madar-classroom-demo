@@ -159,7 +159,7 @@
     let delivered = false;
     status.textContent = "ژلی دارد به حرفت فکر می‌کند…";
     try {
-      const body = {text,history,activities:true};
+      const body = {text,history,activities:true,editor:{...work.settings(),board:!!document.getElementById("lab-skill")}};
       if (board) body.practice = {skill:board.skill,round:board.round,phase:board.phase};
       const response = await fetch(endpoint,{
         method:"POST", headers:{"Content-Type":"application/json"},
@@ -197,7 +197,9 @@
       if (field.value.trim() === text) field.value = "";
       if (data.reply.activity) {
         work.setLocked(false);
-        await work.task(data.reply.activity.kind,data.reply.activity.skill);
+        if (data.reply.activity.kind === "settings") work.configure(data.reply.activity);
+        else if (data.reply.activity.kind === "board") work.openBoard(data.reply.activity.mode,data.reply.activity.skill);
+        else await work.task(data.reply.activity.kind,data.reply.activity.skill,data.reply.activity.count,data.reply.activity.days);
       } else if (board && data.source === "model") {
         if (externalBoard) section.dispatchEvent(new CustomEvent("teacher-guidance",{detail:externalBoard}));
         else await work.guidance(board);

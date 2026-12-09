@@ -1,0 +1,9 @@
+{
+  "name": "Madar",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm",
+  "forwardPorts": [42731],
+  "portsAttributes": {
+    "42731": {"label": "مدرسهٔ مدار", "onAutoForward": "notify"}
+  },
+  "postStartCommand": "nohup node madar/server.cjs >/tmp/madar-server.log 2>&1 </dev/null &"
+}

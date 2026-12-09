@@ -59,7 +59,42 @@ function mountTeacherWork(root, tell, selectWork) {
     if (navigator.locks) await navigator.locks.request(key,action);
     else action();
   }
-  function task(kind,chosen,count = 2) {
+  const settingsKey = key + ".editor";
+  let settings = {count:2,days:3,hints:true};
+  function validSettings(v) {
+    return v && [1,2,3].includes(v.count) && Number.isInteger(v.days) && v.days >= 1 && v.days <= 14 && typeof v.hints === "boolean";
+  }
+  try {
+    const saved = JSON.parse(localStorage.getItem(settingsKey));
+    if (validSettings(saved)) settings = saved;
+  } catch { /* Defaults also work when storage is unavailable. */ }
+  function configure(next) {
+    if (locked || !validSettings(next)) return;
+    settings={count:next.count,days:next.days,hints:next.hints};
+    try {localStorage.setItem(settingsKey,JSON.stringify(settings));} catch {volatile=true;}
+    draw();tell("تنظیمات آزمایشگاه اعمال شد.");
+  }
+  function editor() {
+    const details = node("details");
+    details.append(node("summary","ویرایشگر آزمایشگاه"));
+    function number(label,maximum,value) {
+      const field = node("input");
+      field.type="number";field.min=1;field.max=maximum;field.value=value;
+      const wrap=node("label",label+" ");wrap.append(field);details.append(wrap);
+      return field;
+    }
+    const count=number("تعداد سؤال تکلیف جدید",3,settings.count);
+    const days=number("مهلت به روز",14,settings.days);
+    const hints=node("input");hints.type="checkbox";hints.checked=settings.hints;
+    const label=node("label","نمایش دکمهٔ سرنخ ");label.append(hints);details.append(label);
+    details.append(button("ذخیرهٔ تنظیمات",()=>{
+      const next={count:count.valueAsNumber,days:days.valueAsNumber,hints:hints.checked};
+      if (!validSettings(next)) {count.reportValidity();days.reportValidity();return;}
+      configure(next);
+    }));
+    return details;
+  }
+  function task(kind,chosen,count = settings.count,days = settings.days) {
     if (locked || !["exercise","homework"].includes(kind) || !engine.skills[chosen]) return;
     onBoard = false;
     selectWork();
@@ -78,7 +113,7 @@ function mountTeacherWork(root, tell, selectWork) {
       }
       const seed = previous ? previous.round+1 : round++;
       return {...engine.initial(),phase:"homework",round:seed % 7,homework:Array(count).fill(chosen),
-        assignment:engine.newAssignment(),submissions:previous?.submissions || []};
+        assignment:{...engine.newAssignment(),due:Date.now()+days*86400000},submissions:previous?.submissions || []};
     });
   }
   function handle(text,hint = false) {
@@ -94,7 +129,7 @@ function mountTeacherWork(root, tell, selectWork) {
         const outcome = practice.results[0].outcome;
         practice = null;
         if (!homework || homework.assignment.submitted) tell("حالا همین مهارت را با چند سؤال تازه در خانه تمرین کن.");
-        return Promise.resolve(task("homework",q.skill,outcome === "independent" ? 2 : 3)).then(() => true);
+        return Promise.resolve(task("homework",q.skill,outcome === "independent" ? settings.count : Math.min(3,settings.count+1))).then(() => true);
       }
       draw();
     } else {
@@ -171,7 +206,21 @@ function mountTeacherWork(root, tell, selectWork) {
     select.disabled = locked;
     select.onchange = () => { skill = Number(select.value); };
     toolbar.append(select,button("تمرین بده",() => task("exercise",skill)),button(homework && !homework.assignment.submitted ? "ادامهٔ تکلیف" : "تکلیف بده",() => task("homework",skill)));
-    desk.replaceChildren(toolbar);
+    const edit=editor();
+    const tools=node("div"); tools.className="teacher-work-actions"; edit.append(tools);
+    tools.append(button("افزودن تمرین",()=>task("exercise",skill)),button("افزودن یا بازکردن تکلیف",()=>task("homework",skill)));
+    const topicSelect=select.cloneNode(true);topicSelect.value=select.value;
+    topicSelect.onchange=()=>{skill=Number(topicSelect.value);select.value=topicSelect.value;};
+    select.onchange=()=>{skill=Number(select.value);topicSelect.value=select.value;};
+    tools.prepend(topicSelect);
+    if (activeState() && board()) tools.append(button("راهنمای فعالیت",()=>handle("",true),!settings.hints));
+    if (homework && homework.phase==="done" && !homework.assignment.submitted) tools.append(button("تحویل از ویرایشگر",submit));
+    if (document.getElementById("lab-skill")) {
+      for (const [mode,title] of [["practice","بازکردن تختهٔ تمرین"],["assessment","شروع سنجش مستقل"]]) {
+        tools.append(button(title,()=>openBoard(mode,skill)));
+      }
+    }
+    desk.replaceChildren(toolbar,edit);
     const s = activeState();
     if (s && !onBoard) {
       const pane = node("div");
@@ -193,7 +242,8 @@ function mountTeacherWork(root, tell, selectWork) {
           const expression = node("p",q.expression.join("  "));
           expression.dir = "ltr"; pane.append(expression);
         }
-        pane.append(node("small","جوابت را در کادر پیام پایین بفرست."),button("یک سرنخ",() => handle("",true)));
+        pane.append(node("small","جوابت را در کادر پیام پایین بفرست."));
+        if(settings.hints) pane.append(button("یک سرنخ",() => handle("",true)));
       } else if (isHomework && !s.assignment.submitted) pane.append(button("تحویل تکلیف",submit));
       if (isHomework) {
         const a = node("a","دیدن تکلیف‌های من");
@@ -208,10 +258,18 @@ function mountTeacherWork(root, tell, selectWork) {
     if (e.key === key || e.key === null) { homework = read(); draw(); }
   });
   draw();
+  function openBoard(mode,chosen) {
+    const picker=document.getElementById("lab-skill");
+    if (locked || !picker || !["practice","assessment"].includes(mode) || !engine.skills[chosen]) return;
+    document.querySelector(".talk-modes button:last-child").click();
+    picker.value=String(chosen);picker.dispatchEvent(new Event("change"));
+    document.querySelector('[data-mode="'+mode+'"]').click();
+    picker.focus();
+  }
   function accepts(text) {
     const s = activeState(), q = s && engine.question(s);
     return !onBoard && q && engine.readAnswer(q,text);
   }
-  return {task,handle,board,guidance,accepts,localRequest,
+  return {task,openBoard,handle,board,guidance,accepts,localRequest,configure,settings:()=>({...settings}),
     setLocked(value){locked=value;draw();},showBoard(value){onBoard=value;draw();}};
 }

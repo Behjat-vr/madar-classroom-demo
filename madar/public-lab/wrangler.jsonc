@@ -1,0 +1,11 @@
+{
+  "name": "slvr-zheli-lab",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "ai": { "binding": "AI" },
+  "ratelimits": [
+    { "name": "CHAT_LIMIT", "namespace_id": "42731", "simple": { "limit": 10, "period": 60 } }
+  ]
+}
