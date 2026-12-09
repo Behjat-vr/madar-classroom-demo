@@ -117,3 +117,18 @@ test("the same bank question can have a different placement in each approved les
   }
   sql.close();
 });
+
+test("teacher placement commands use displayed ordinals and reject invalid batches",async()=>{
+  const teacher={role:"teacher",owner:"t",classes:[]};
+  const request={action:"place-questions",questions:["الف","ب","ج"],instruction:"سؤال اول تمرین باشه، دومی تکلیف، سومی هر دو"};
+  const expected=[{position:1,mode:"practice"},{position:2,mode:"homework"},{position:3,mode:"both"}];
+  assert.deepEqual((await studio({},teacher,request)).edits,expected);
+  await assert.rejects(studio({},teacher,{...request,instruction:"اول تمرین، چهارم تکلیف"}),/placement-unclear/);
+  await assert.rejects(studio({},teacher,{...request,instruction:"اول تمرین، اول تکلیف"}),/placement-unclear/);
+  const result=await studio({},teacher,{...request,instruction:"لطفاً سؤال آخر را برای خانه بگذار"},async(kind,_,context)=>{
+    assert.equal(kind,"placement");assert.deepEqual(context.questions,request.questions);
+    return {edits:[{position:3,mode:"homework"}]};
+  });
+  assert.deepEqual(result.edits,[{position:3,mode:"homework"}]);
+  await assert.rejects(studio({},{...teacher,role:"student"},request),{status:403});
+});

@@ -7,7 +7,7 @@
   const invite=new URLSearchParams(location.hash.slice(1)).get("class");
   let secret="",state,tab="lesson",selected=null,dirty=false,busy=false;
   try {if (!invite) secret=new URLSearchParams(location.hash.slice(1)).get("member")||sessionStorage.getItem(keyName)||"";} catch {}
-  const errors={session:"برای ادامه وارد حساب مدرسه شو یا کلید ورود معلم را بررسی کن.",forbidden:"اجازهٔ این عملیات را نداری.",changed:"این نسخه تغییر کرده است. آخرین نسخه را بارگیری کن و دوباره مرور کن.",invalid:"مقدارها، طول نوشته‌ها و انتخاب سؤال‌ها را بررسی کن.","questions-needed":"دست‌کم یک سؤال از بانک انتخاب و درس را ذخیره کن.","generation-failed":"ژلی فعلاً پیش‌نویس نداد. نوشته‌هایت حفظ شده‌اند.","rate":"لطفاً کمی بعد دوباره تلاش کن."};
+  const errors={"placement-unclear":"شمارهٔ سؤال و جایگاه آن را روشن بنویس. سؤال‌ها در فهرست بالا شماره‌گذاری شده‌اند.",session:"برای ادامه وارد حساب مدرسه شو یا کلید ورود معلم را بررسی کن.",forbidden:"اجازهٔ این عملیات را نداری.",changed:"این نسخه تغییر کرده است. آخرین نسخه را بارگیری کن و دوباره مرور کن.",invalid:"مقدارها، طول نوشته‌ها و انتخاب سؤال‌ها را بررسی کن.","questions-needed":"دست‌کم یک سؤال از بانک انتخاب و درس را ذخیره کن.","generation-failed":"ژلی فعلاً پیش‌نویس نداد. نوشته‌هایت حفظ شده‌اند.","rate":"لطفاً کمی بعد دوباره تلاش کن."};
   function el(tag,text){const n=document.createElement(tag);if(text)n.textContent=text;return n;}
   function button(text,run,primary=false){
     const b=el("button",text);b.type="button";if(primary)b.className="primary";
@@ -170,9 +170,23 @@
         for(const [value,title] of Object.entries(placements)){const option=el("option",title);option.value=value;select.append(option);}
         select.value=index<0?"practice":item.modes?.[index]??(item.questions.length===1?"both":index<Math.ceil(item.questions.length/2)?"practice":"homework");
         placement.hidden=!c.checked;c.addEventListener("change",()=>{placement.hidden=!c.checked;});
-        refs.push({id:q.id,c,select});bank.append(l,placement);
+        refs.push({id:q.id,prompt:q.prompt,c,select});bank.append(l,placement);
       }
       s.append(bank);
+      const panel=el("details");panel.append(el("summary","تنظیم جایگاه سؤال‌ها با ژلی"));
+      const order=el("ol");panel.append(order);
+      const chosen=()=>refs.filter(ref=>ref.c.checked);
+      function showOrder(){order.replaceChildren(...chosen().map(ref=>el("li",ref.prompt)));}
+      showOrder();bank.addEventListener("change",showOrder);
+      const command=field(panel,"فرمان جایگاه سؤال‌ها","",true,600);
+      command.placeholder="سؤال اول تمرین باشه، دومی تکلیف، سومی هر دو";
+      panel.append(button("اعمال فرمان ژلی در پیش‌نویس",async()=>{
+        const selected=chosen();
+        if(!selected.length){notice.textContent="ابتدا سؤال‌های این درس را انتخاب کن.";return;}
+        const v=await api({action:"place-questions",instruction:command.value,questions:selected.map(ref=>ref.prompt)});
+        for(const {position,mode} of v.edits)selected[position-1].select.value=mode;
+        dirty=true;preview.replaceChildren();notice.textContent="جایگاه سؤال‌ها در فرم تنظیم شد. پیش‌نویس را ذخیره کن و پیش‌نمایش کلاس را ببین.";
+      }));s.append(panel);
     }
     const data=()=>Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value]));
     const helper=el("details");helper.append(el("summary","نوشتن یا ویرایش با ژلی"));
