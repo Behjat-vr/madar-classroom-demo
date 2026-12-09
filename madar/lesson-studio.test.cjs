@@ -132,3 +132,28 @@ test("teacher placement commands use displayed ordinals and reject invalid batch
   assert.deepEqual(result.edits,[{position:3,mode:"homework"}]);
   await assert.rejects(studio({},{...teacher,role:"student"},request),{status:403});
 });
+
+test("generated lesson questions remain editable before atomic draft save and explicit approval",async()=>{
+  const sql=new DatabaseSync(":memory:");sql.exec(require("./studio-schema.cjs").content);
+  const db={all:(q,v)=>sql.prepare(q).all(...v),run:(q,v)=>sql.prepare(q).run(...v).changes,transaction(fn){
+    sql.exec("BEGIN");try{const result=fn();sql.exec("COMMIT");return result;}catch(e){sql.exec("ROLLBACK");throw e;}
+  }};
+  const teacher={role:"teacher",owner:"t",classes:[{id:"c"}]},student={role:"student",owner:"s",classes:teacher.classes};
+  const lesson={title:"جمع",goal:"شمارش",body:"دو دسته را با هم بشمار."};
+  const request={action:"generate-questions",instruction:"دو تا سؤال تمرینی و یه سؤال تکلیف برای همین درس بساز",lesson};
+  const result=await studio(db,teacher,request,async(kind,_,ctx)=>{
+    assert.equal(kind,"question-batch");assert.equal(ctx.body,lesson.body);
+    return {questions:[1,2,3].map(n=>({prompt:n+"+۱؟",answer:String(n+1)}))};
+  });
+  assert.deepEqual(result.questions.map(q=>q.mode),["practice","practice","homework"]);
+  const additions=result.questions.map((q,i)=>({...q,id:"q"+i}));additions[0].answer="دو";
+  const save={action:"save",kind:"lesson",id:"l",content:{...lesson,questions:additions.map(q=>q.id),modes:additions.map(q=>q.mode)},additions};
+  await assert.rejects(studio(db,teacher,{...save,rev:1}),{status:409});
+  assert.equal(db.all("SELECT * FROM studio_items",[]).length,0);
+  await studio(db,teacher,{...save,rev:0});
+  assert.equal((await studio(db,student,{action:"list"})).lessons.length,0);
+  const preview=await studio(db,teacher,{action:"preview",classId:"c",id:"l"});
+  assert.equal(preview.snapshot.questions[0].answer,"دو");
+  await assert.rejects(studio(db,student,request),{status:403});
+  sql.close();
+});
