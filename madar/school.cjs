@@ -53,7 +53,11 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
   `);
   const sql = command => db.prepare(command);
   db.exec(require("./studio-schema.cjs").content);
-  const studioDB = {all:(q,v)=>sql(q).all(...v),run:(q,v)=>sql(q).run(...v).changes};
+  const studioDB = {transaction(fn){
+    db.exec("BEGIN IMMEDIATE");
+    try{const result=fn();db.exec("COMMIT");return result;}
+    catch(error){db.exec("ROLLBACK");throw error;}
+  },all:(q,v)=>sql(q).all(...v),run:(q,v)=>sql(q).run(...v).changes};
   const reference = require("./reference-store.cjs").referenceStore(db);
   const pendingGuidance=new Map();
   if (!sql("SELECT id FROM users WHERE role='admin'").get()) {

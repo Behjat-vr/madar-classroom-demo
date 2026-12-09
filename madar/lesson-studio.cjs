@@ -63,6 +63,23 @@ async function studio(db,actor,b,generate) {
     const published=await db.all("SELECT class_id,lesson,MAX(approved_at) AS time FROM studio_releases WHERE owner=? GROUP BY class_id,lesson",[owner]);
     return {role,classes,items:rows.map(r=>({...JSON.parse(r.content),id:r.id,kind:r.kind,rev:r.rev})),published};
   }
+  if(b.action==="generate-questions"){
+    const lesson=validate("lesson",b.lesson),instruction=field(b.instruction,600);
+    const modes=[];
+    const counts={یه:1,یک:1,دو:2,سه:3,چهار:4,پنج:5,شش:6,هفت:7,هشت:8,نه:9,ده:10};
+    const pattern=/(\d+|یه|یک|دو|سه|چهار|پنج|شش|هفت|هشت|نه|ده)\s*(?:تا\s*)?(?:(?:سؤال|سوال|پرسش)\s*)?(تمرینی?|تکلیفی?)/gu;
+    for(const [,count,label] of normalizedAnswer(instruction).matchAll(pattern)){
+      const n=counts[count]??Number(count);
+      requireValue(n>0 && n<=20-modes.length,"question-count");
+      modes.push(...Array(n).fill(label.startsWith("تمرین")?"practice":"homework"));
+    }
+    requireValue(modes.length && modes.length+lesson.questions.length<=20,"question-count");
+    const response=await generate("question-batch",instruction,{title:lesson.title,goal:lesson.goal,body:lesson.body,modes});
+    requireValue(Array.isArray(response?.questions) && response.questions.length===modes.length,"generation-failed",502);
+    const questions=response.questions.map((q,i)=>({...validate("question",q),mode:modes[i]}));
+    requireValue(new Set(questions.map(q=>normalizedAnswer(q.prompt))).size===questions.length,"generation-failed",502);
+    return {questions};
+  }
   if(b.action==="place-questions"){
     requireValue(Array.isArray(b.questions) && b.questions.length>0 && b.questions.length<=20);
     return suggestPlacements(field(b.instruction,600),b.questions.map(q=>field(q,550)),generate);
@@ -79,6 +96,22 @@ async function studio(db,actor,b,generate) {
   if(b.action==="save") {
     const item=id(b.id), content=validate(b.kind,b.content);
     requireValue(Number.isSafeInteger(b.rev) && b.rev>=0);
+    if(b.additions?.length){
+      requireValue(b.kind==="lesson" && Array.isArray(b.additions) && b.additions.length<=content.questions.length);
+      return db.transaction(()=>{
+        for(const raw of b.additions){
+          const key=id(raw.id),question=validate("question",raw);
+          requireValue(content.questions.includes(key));
+          requireValue(db.run("INSERT OR IGNORE INTO studio_items VALUES(?,?,'question',1,?)",[owner,key,JSON.stringify(question)]),"changed",409);
+        }
+        const owned=new Set(db.all("SELECT id FROM studio_items WHERE owner=? AND kind='question'",[owner]).map(r=>r.id));
+        requireValue(content.questions.every(q=>owned.has(q)));
+        const changed=b.rev===0?db.run("INSERT OR IGNORE INTO studio_items VALUES(?,?,'lesson',1,?)",[owner,item,JSON.stringify(content)]):
+          db.run("UPDATE studio_items SET content=?,rev=rev+1 WHERE owner=? AND id=? AND kind='lesson' AND rev=?",[JSON.stringify(content),owner,item,b.rev]);
+        requireValue(changed,"changed",409);
+        return {id:item,rev:b.rev+1};
+      });
+    }
     if(b.kind==="lesson" && content.questions.length) {
       const owned=await db.all("SELECT id FROM studio_items WHERE owner=? AND kind='question'",[owner]);
       requireValue(content.questions.every(q=>owned.some(r=>r.id===q)));
@@ -199,6 +232,7 @@ async function learning(db,actor,b,generate){
   return {answers:await prior()};
 }
 function aiMessages(kind,instruction,current) {
+  if(kind==="question-batch")return [{role:"system",content:'تو ژلی هستی. فقط از هدف و متن همین درس سؤال فارسی بساز. برای هر عضو modes به ترتیب یک سؤال متفاوت و پاسخ مرجع دقیق و کوتاه بساز. طول هر فیلد حداکثر ۵۵۰ نویسه. فقط JSON به شکل {"questions":[{"prompt":"صورت سؤال","answer":"پاسخ مرجع"}]} بده. /no_think'},{role:"user",content:JSON.stringify({instruction,...current})}];
   if(kind==="placement")return [{role:"system",content:'فرمان معلم را به تغییر جایگاه سؤال‌های انتخابی تبدیل کن. شماره‌ها از ۱ شروع می‌شوند و مطابق ترتیب آرایه هستند. فقط سؤال‌های صراحتاً خواسته‌شده را برگردان. در ابهام edits خالی بده. JSON: {"edits":[{"position":1,"mode":"practice"}]}. حالت‌ها practice تمرین، homework تکلیف، both هر دو. /no_think'},{role:"user",content:JSON.stringify({instruction,...current})}];
   if(kind==="teach" || kind==="grade")return [{role:"system",content:(kind==="teach"?
     'تو ژلی معلم فارسی‌زبان هستی. با تکیه بر درس تأییدشده، هدف و متن آن را با یک مثال کوتاه و زبانی صمیمی توضیح بده. خروجی JSON با فیلد text.':

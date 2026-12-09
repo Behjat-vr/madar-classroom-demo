@@ -7,7 +7,7 @@
   const invite=new URLSearchParams(location.hash.slice(1)).get("class");
   let secret="",state,tab="lesson",selected=null,dirty=false,busy=false;
   try {if (!invite) secret=new URLSearchParams(location.hash.slice(1)).get("member")||sessionStorage.getItem(keyName)||"";} catch {}
-  const errors={"placement-unclear":"شمارهٔ سؤال و جایگاه آن را روشن بنویس. سؤال‌ها در فهرست بالا شماره‌گذاری شده‌اند.",session:"برای ادامه وارد حساب مدرسه شو یا کلید ورود معلم را بررسی کن.",forbidden:"اجازهٔ این عملیات را نداری.",changed:"این نسخه تغییر کرده است. آخرین نسخه را بارگیری کن و دوباره مرور کن.",invalid:"مقدارها، طول نوشته‌ها و انتخاب سؤال‌ها را بررسی کن.","questions-needed":"دست‌کم یک سؤال از بانک انتخاب و درس را ذخیره کن.","generation-failed":"ژلی فعلاً پیش‌نویس نداد. نوشته‌هایت حفظ شده‌اند.","rate":"لطفاً کمی بعد دوباره تلاش کن."};
+  const errors={"question-count":"تعداد تمرین و تکلیف را مشخص کن. هر درس حداکثر ۲۰ سؤال دارد.","placement-unclear":"شمارهٔ سؤال و جایگاه آن را روشن بنویس. سؤال‌ها در فهرست بالا شماره‌گذاری شده‌اند.",session:"برای ادامه وارد حساب مدرسه شو یا کلید ورود معلم را بررسی کن.",forbidden:"اجازهٔ این عملیات را نداری.",changed:"این نسخه تغییر کرده است. آخرین نسخه را بارگیری کن و دوباره مرور کن.",invalid:"مقدارها، طول نوشته‌ها و انتخاب سؤال‌ها را بررسی کن.","questions-needed":"دست‌کم یک سؤال از بانک انتخاب و درس را ذخیره کن.","generation-failed":"ژلی فعلاً پیش‌نویس نداد. نوشته‌هایت حفظ شده‌اند.","rate":"لطفاً کمی بعد دوباره تلاش کن."};
   function el(tag,text){const n=document.createElement(tag);if(text)n.textContent=text;return n;}
   function button(text,run,primary=false){
     const b=el("button",text);b.type="button";if(primary)b.className="primary";
@@ -161,7 +161,7 @@
     if(isLesson){
       const bank=el("fieldset");bank.append(el("legend","انتخاب سؤال از بانک"));
       const questions=state.items.filter(i=>i.kind==="question");
-      if(!questions.length)bank.append(el("p","درس را ذخیره کن. سپس در بانک سؤال، اولین سؤال را بساز."));
+
       for(const q of questions){
         const l=el("label"),c=el("input"),select=el("select");
         const index=item?.questions.indexOf(q.id)??-1;
@@ -187,6 +187,22 @@
         for(const {position,mode} of v.edits)selected[position-1].select.value=mode;
         dirty=true;preview.replaceChildren();notice.textContent="جایگاه سؤال‌ها در فرم تنظیم شد. پیش‌نویس را ذخیره کن و پیش‌نمایش کلاس را ببین.";
       }));s.append(panel);
+      const creator=el("details");creator.append(el("summary","ساخت سؤال برای همین درس با ژلی"));
+      const request=field(creator,"فرمان ساخت سؤال","",true,600);
+      request.placeholder="دو تا سؤال تمرینی و یه سؤال تکلیف برای همین درس بساز";
+      creator.append(button("ساخت سؤال‌ها و پاسخ مرجع",async()=>{
+        const selected=chosen(),lesson={...data(),questions:selected.map(ref=>ref.id),modes:selected.map(ref=>ref.select.value)};
+        const result=await api({action:"generate-questions",instruction:request.value,lesson});
+        for(const q of result.questions){
+          const box=el("fieldset"),c=el("input"),label=el("label","افزودن به این درس"),select=el("select");
+          box.append(el("legend","سؤال پیشنهادی ژلی"));c.type="checkbox";c.checked=true;label.prepend(c);box.append(label);
+          const prompt=field(box,"صورت سؤال پیشنهادی",q.prompt,true,550),answer=field(box,"پاسخ مرجع پیشنهادی",q.answer,true,550);
+          for(const [value,title] of Object.entries(placements)){const o=el("option",title);o.value=value;select.append(o);}
+          select.setAttribute("aria-label","جایگاه سؤال پیشنهادی");select.value=q.mode;box.append(select);bank.append(box);
+          refs.push({id:crypto.randomUUID(),get prompt(){return prompt.value;},answer,c,select});
+        }
+        showOrder();dirty=true;preview.replaceChildren();notice.textContent="سؤال‌ها و پاسخ‌های مرجع در فرم آمادهٔ ویرایش‌اند. پس از بازبینی، پیش‌نویس را ذخیره کن.";
+      }));s.append(creator);
     }
     const data=()=>Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value]));
     const helper=el("details");helper.append(el("summary","نوشتن یا ویرایش با ژلی"));
@@ -202,7 +218,7 @@
         const chosen=refs.filter(ref=>ref.c.checked);
         content.questions=chosen.map(ref=>ref.id);content.modes=chosen.map(ref=>ref.select.value);
       }
-      await api({action:"save",kind:tab,id:docId,rev:item?.rev||0,content});
+      await api({action:"save",kind:tab,id:docId,rev:item?.rev||0,content,additions:refs.filter(r=>r.c.checked && r.answer).map(r=>({id:r.id,prompt:r.prompt,answer:r.answer.value}))});
       selected=docId;await load();notice.textContent="پیش‌نویس ذخیره شد.";
     },true),button("بارگیری آخرین نسخه",async()=>{if(allowChange())await load();}));
     const preview=el("div");

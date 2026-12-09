@@ -20,7 +20,7 @@ export class LessonStudio {
     this.env=env;
     const sql=ctx.storage.sql;
     sql.exec(schema.content);sql.exec(schema.rooms);
-    this.db={all:(q,v)=>sql.exec(q,...v).toArray(),run:(q,v)=>sql.exec(q,...v).rowsWritten};
+    this.db={transaction:fn=>ctx.storage.transactionSync(fn),all:(q,v)=>sql.exec(q,...v).toArray(),run:(q,v)=>sql.exec(q,...v).rowsWritten};
   }
   async fetch(request) {
     const {b,token,workspace,ip}=await request.json();
