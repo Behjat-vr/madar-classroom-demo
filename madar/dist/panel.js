@@ -266,8 +266,8 @@
     el("school-title").textContent="پنل "+roles[user.role];
     el("school-subtitle").textContent=user.name;
     const options=[...views[user.role],["intake","گفت‌وگو با ژلی",greeting],["security","رمز و حساب",security]];
-    if (["teacher","student"].includes(user.role)) options.push(["studio","درس‌های کلاس",()=>{
-      const link=node("a",user.role==="teacher"?"ساخت، بازبینی و انتشار درس":"خواندن درس‌های منتشرشده");link.href="lesson-studio.html";
+    if (["teacher","student","parent"].includes(user.role)) options.push(["studio","درس‌های کلاس",()=>{
+      const link=node("a",user.role==="teacher"?"ساخت، بازبینی و انتشار درس":user.role==="parent"?"نتیجهٔ تمرین و تکلیف فرزندم":"یادگیری و تکلیف با ژلی");link.href="lesson-studio.html";
       return box("درس‌های کلاس",link);
     }]);
     if(user.role!=="admin") options.push(["reference","کارگاه کسرها",()=>{

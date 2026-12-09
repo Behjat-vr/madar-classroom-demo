@@ -204,7 +204,7 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
       if (route==="studio" && post) {
         const classes=user.role==="teacher" ? sql("SELECT id,name FROM classes WHERE teacher_id=?").all(user.id) :
           sql("SELECT c.id,c.name FROM classes c JOIN enrollment e ON c.id=e.class_id WHERE e.student_id=?").all(user.id);
-        const actor={role:user.role,owner:String(user.id),classes};
+        const actor={role:user.role,owner:String(user.id),name:user.name,children:user.role==="parent"?sql("SELECT student_id FROM family WHERE parent_id=?").all(user.id).map(r=>String(r.student_id)):[],classes};
         return json(res,200,await require("./lesson-studio.cjs").studio(studioDB,actor,body,generateLesson));
       }
       const fields=intakeFields[user.role];

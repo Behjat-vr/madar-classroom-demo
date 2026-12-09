@@ -35,3 +35,28 @@ test("teacher approval freezes the reviewed lesson and question versions for one
   assert.deepEqual(proposal,{proposal:{prompt:"مثال؟",answer:"پاسخ"}});
   sql.close();
 });
+
+test("approved work is graded once and reports follow family and teacher scopes",async()=>{
+  const sql=new DatabaseSync(":memory:");sql.exec(require("./studio-schema.cjs").content);
+  const db={all:(q,v)=>sql.prepare(q).all(...v),run:(q,v)=>sql.prepare(q).run(...v).changes};
+  const snapshot={title:"جمع",goal:"جمع دو عدد",body:"دو به اضافهٔ سه برابر پنج است.",questions:[{prompt:"۲+۳؟",answer:"۵"},{prompt:"۳+۴؟",answer:"۷"}]};
+  db.run("INSERT INTO studio_releases VALUES(1,'1','teacher','lesson','v1',?,1)",[JSON.stringify(snapshot)]);
+  const student={role:"student",owner:"s1",name:"دانش‌آموز نمونه",classes:[{id:1}]};
+  const teacher={role:"teacher",owner:"teacher",classes:[{id:1}]};
+  const parent={role:"parent",children:["s1"],classes:[]};
+  const call=(actor,action,data={})=>studio(db,actor,{release:1,action,...data},async()=>{throw Error("offline");});
+  const lesson=await call(student,"teach");assert.equal(lesson.text,snapshot.body);
+  assert.deepEqual(lesson.tasks.map(t=>t.mode),["practice","homework"]);
+  const practice={mode:"practice",idx:0,answer:"5"};
+  assert.equal((await call(student,"answer",practice)).answers[0].verdict,"correct");
+  assert.equal((await call(student,"answer",{...practice,answer:"9"})).answers[0].answer,"5");
+  await call(student,"answer",{mode:"homework",idx:1,answer:"هفت"});
+  const review={learner:"s1",mode:"homework",idx:1,verdict:"correct",feedback:"درست است"};
+  await assert.rejects(call(parent,"review",review),{status:403});
+  await call(teacher,"review",review);
+  assert.equal((await call(parent,"report")).find(a=>a.mode==="homework").feedback,review.feedback);
+  assert.equal((await call({...parent,children:["s2"]},"report")).length,0);
+  assert.equal((await call({...teacher,owner:"other"},"report")).length,0);
+  await assert.rejects(call({...student,owner:null},"answer",practice),{status:403});
+  sql.close();
+});
