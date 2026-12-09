@@ -79,3 +79,10 @@ node madar/server.cjs
 Use case: illustration-story. Create a finished extra-wide 3:1 panoramic masthead illustration for a Persian children's space mathematics classroom. High-end hand-printed children's science annual cover, silk-screened gouache and colored pencil with subtle halftone, dimensional paper cut color blocking. Joyful coral-orange fox astronaut with ivory muzzle and pointed ears inside a big circular clear bubble helmet with cream rim, chunky seafoam and ivory spacesuit, orange scarf, dark violet gloves and boots, waving weightlessly, whole body visible, diagonal pose toward reader. Hero is LARGE in the LEFT third, NOT centered, helmet around 28% of width. Around fox on left and middle: ochre ringed planet, pale mint cratered moon in lower left foreground, a few white diamond stars, broken orbital curves and small coral planet. Layered lavender lunar ground along bottom edge, left side heavier. Coherent limited ink palette: dark navy #202044 cosmos, purple #5443a5, faded lavender, mint green, burnt orange, warm butter yellow. RIGHT 45% wide area is rich dark indigo night sky mostly empty with sparse tiny stars for right-to-left title placement later. Full-bleed landscape, clean silhouette and strong composition, cinematic planetarium. No lettering, no numbers, no words, no UI, no wordmarks, no borders. All text is added in HTML.
 
 </details>
+
+### از درس منتشرشده تا گزارش خانواده
+
+معلم در کارگاه، متن درس و سؤال‌های انتخابی را بازبینی و برای کلاس منتشر می‌کند. در نسخهٔ عمومی، از «دسترسی کلاس» دو پیوند خصوصی برای هر دانش‌آموز بسازید و جداگانه تحویل دهید. پیوند عمومی کلاس برای مطالعه است. در نصب مدرسه، حساب دانش‌آموز و ارتباط خانوادگی ثبت‌شده در پنل مدیریت مبنای دسترسی هستند.
+
+دانش‌آموز با «شروع یا ادامهٔ درس با ژلی» توضیح درس و متن اصلی معلم را می‌بیند. نیمهٔ نخست سؤال‌های همان نسخه برای تمرین و باقی برای تکلیف است. درس تک‌سؤالی همان سؤال را در هر دو بخش دارد. هر پاسخ جداگانه و یک بار ثبت می‌شود. در صورت قطع مدل، متن اصلی درس در دسترس است و پاسخ‌های نیازمند داوری در صف بررسی معلم قرار می‌گیرند. معلم در «نتایج دانش‌آموزان» و والد در گزارش خصوصی، پاسخ، نتیجه و بازخورد را می‌بینند.
+
