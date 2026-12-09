@@ -54,9 +54,26 @@ test("approved work is graded once and reports follow family and teacher scopes"
   const review={learner:"s1",mode:"homework",idx:1,verdict:"correct",feedback:"درست است"};
   await assert.rejects(call(parent,"review",review),{status:403});
   await call(teacher,"review",review);
-  assert.equal((await call(parent,"report")).find(a=>a.mode==="homework").feedback,review.feedback);
+  const updated={...review,verdict:"partial",score:17,revision:1,feedback:"بازخورد نهایی"};
+  await call(teacher,"review",updated);
+  await assert.rejects(call(teacher,"review",updated),{status:409});
+  assert.equal((await call(student,"teach")).answers.find(a=>a.mode==="homework").score,17);
+  assert.equal((await call(parent,"report")).find(a=>a.mode==="homework").feedback,updated.feedback);
   assert.equal((await call({...parent,children:["s2"]},"report")).length,0);
   assert.equal((await call({...teacher,owner:"other"},"report")).length,0);
   await assert.rejects(call({...student,owner:null},"answer",practice),{status:403});
+  sql.close();
+});
+
+test("equivalent Persian counts earn full marks without a model",async()=>{
+  const sql=new DatabaseSync(":memory:");sql.exec(require("./studio-schema.cjs").content);
+  const db={all:(q,v)=>sql.prepare(q).all(...v),run:(q,v)=>sql.prepare(q).run(...v).changes};
+  const lesson={title:"جمع",body:"تمرین جمع",questions:[{prompt:"دو به اضافهٔ سه چند است؟",answer:"۵"}]};
+  db.run("INSERT INTO studio_releases VALUES(1,'c','t','l','v',?,1)",[JSON.stringify(lesson)]);
+  for(const [answer,score] of [["۵",20],["پنج مهره",20],["شش مهره",null],["پنج متر",null]]){
+    const actor={role:"student",owner:answer,classes:[{id:"c"}]};
+    const result=await studio(db,actor,{action:"answer",release:1,mode:"homework",idx:0,answer});
+    assert.equal(result.answers[0].score,score);
+  }
   sql.close();
 });
