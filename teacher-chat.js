@@ -19,7 +19,7 @@
     return node;
   }
 
-  const talk = button("گفت‌وگو با ژلی");
+  const talk = button("گفت‌وگو با آقای رضایی");
   const train = button("تمرین و سنجش");
   const switcher = element("div");
   switcher.className = "talk-modes";
@@ -35,21 +35,72 @@
   log.setAttribute("aria-label","گفت‌وگوی این جلسه");
   const form = element("form");
   const field = element("textarea");
-  field.rows = 2;
+  field.rows = 1;
   field.maxLength = 480;
   field.required = true;
   field.id = "teacher-question";
-  field.placeholder = "از کجا شروع کنیم؟";
+  field.placeholder = "پیامت را بنویس…";
   const label = element("label","حرف تو");
   label.htmlFor = field.id;
-  const send = button("بفرست ←");
+  const send = button("ارسال");
   send.type = "submit";
   const status = element("small");
   status.setAttribute("role","status");
   const note = element("small","پیام و شش رفت‌وبرگشت اخیر برای مدل فرستاده می‌شود. نام، شماره و نشانی را ننویس.");
   form.append(label,field,send,status,note);
-  card.append(boardNote,log,form);
-  section.append(element("h2","با ژلی حرف بزن"),switcher,card);
+  const name="آقای رضایی";
+  function avatar(){const face=element("img");face.src="assets/rezai-avatar.svg";face.alt="";face.className="rez-avatar";face.setAttribute("aria-hidden","true");return face;}
+  const header=element("div");header.className="rez-header";
+  const identity=button("");identity.className="rez-profile-button";identity.setAttribute("aria-label","نمایش پروفایل آقای رضایی");
+  const title=element("span");title.append(element("b",name),element("small","معلم خصوصی هوش مصنوعی"));identity.append(avatar(),title);
+  const dial=button("☎");dial.setAttribute("aria-label","تماس صوتی با آقای رضایی");dial.className="rez-phone";
+  header.append(identity,dial);
+  const profile=element("dialog"),call=element("dialog");
+  for(const d of [profile,call]){d.className="rez-dialog";section.append(d);}
+  profile.setAttribute("aria-label","پروفایل معلم");call.setAttribute("aria-label","تماس صوتی");
+  const close=button("بستن"),fromProfile=button("☎ تماس صوتی");
+  profile.append(avatar(),element("h2",name),element("small","معلم خصوصی هوش مصنوعی"),element("h3","دربارهٔ من"),element("p","با هم مسئله را قدم‌به‌قدم حل می‌کنیم. می‌توانی از من مثال بخواهی، تمرین بگیری یا دربارهٔ راه‌حل خودت حرف بزنی. 📚"),fromProfile,close);
+  identity.onclick=()=>profile.showModal();close.onclick=()=>profile.close();
+  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+  const callState=element("p"),mic=button("شروع صحبت"),hangup=button("پایان تماس");
+  callState.setAttribute("role","status");call.append(avatar(),element("h2",name),callState,mic,hangup);
+  let recognition=null,voiceRequest=false,voiceLine="";
+  function endVoice(){const r=recognition;recognition=null;r?.abort();voiceRequest=false;window.speechSynthesis?.cancel();}
+  call.addEventListener("close",endVoice);hangup.onclick=()=>call.close();
+  function openCall(){
+    if(profile.open)profile.close();
+    call.showModal();
+    mic.disabled=!Recognition || !window.speechSynthesis || independent || !!active;
+    callState.textContent=!Recognition || !window.speechSynthesis?"تماس صوتی در این مرورگر در دسترس نیست. از گفت‌وگوی متنی استفاده کن.":mic.disabled?"پس از پایان پاسخ یا سنجش دوباره تماس بگیر.":"برای ارسال یک پیام صوتی، شروع صحبت را بزن. مرورگر برای تشخیص گفتار به میکروفون دسترسی می‌خواهد.";
+  }
+  dial.onclick=openCall;fromProfile.onclick=openCall;
+  mic.onclick=()=>{
+    if(recognition){recognition.stop();return;}
+    if(active || independent || Date.now()<retryUntil){callState.textContent="کمی بعد دوباره تلاش کن.";return;}
+    window.speechSynthesis.cancel();
+    const r=new Recognition();recognition=r;r.lang="fa-IR";r.interimResults=false;
+    let received=false;
+    r.onresult=async event=>{
+      if(recognition!==r || !call.open || received)return;
+      const transcript=event.results[0][0].transcript.trim().slice(0,480);if(!transcript)return;
+      received=true;mic.disabled=true;voiceRequest=true;voiceLine="";field.value=transcript;
+      callState.textContent="در انتظار پاسخ…";
+      await submit(transcript,false);
+      if(!call.open || !voiceRequest)return;
+      voiceRequest=false;mic.disabled=false;
+      if(!voiceLine){callState.textContent=status.textContent||"پاسخ دریافت نشد.";return;}
+      const utterance=new SpeechSynthesisUtterance(voiceLine);utterance.lang="fa-IR";
+      callState.textContent="پاسخ معلم: "+voiceLine;
+      utterance.onerror=()=>{if(call.open)callState.textContent="پخش صدا در دسترس نیست. پاسخ معلم: "+voiceLine;};
+      window.speechSynthesis.speak(utterance);
+    };
+    r.onerror=e=>{if(recognition===r && call.open)callState.textContent=e.error==="not-allowed"?"اجازهٔ میکروفون داده نشد. می‌توانی در چت بنویسی.":"صدا دریافت نشد. دوباره تلاش کن.";};
+    r.onend=()=>{if(recognition===r){recognition=null;mic.textContent="شروع صحبت";if(!received && callState.textContent==="گوش می‌دهم…")callState.textContent="صدایی دریافت نشد.";}}
+    try{r.start();mic.textContent="پایان صحبت";callState.textContent="گوش می‌دهم…";}catch{recognition=null;callState.textContent="میکروفون در دسترس نیست.";}
+  };
+  addEventListener("pagehide",()=>{if(call.open)call.close();endVoice();});
+  card.append(header,boardNote,log,form);
+  section.append(element("h2","با آقای رضایی حرف بزن"),switcher,card);
 
   let history = [];
   let active = null;
@@ -68,7 +119,9 @@
   function message(who,text) {
     const row = element("div");
     row.className = "talk-row " + who;
-    row.append(element("strong",who === "user" ? "تو" : "ژلی"),element("p",text));
+    if(who==="assistant" && voiceRequest)voiceLine=text;
+    const display=who==="assistant" && !/\p{Extended_Pictographic}/u.test(text)?"📚 "+text:text;
+    row.append(element("p",display),element("time",new Date().toLocaleTimeString("fa-IR",{hour:"2-digit",minute:"2-digit"})));
     log.append(row);
     log.scrollTop = log.scrollHeight;
     return row;
@@ -129,9 +182,9 @@
   });
   talk.onclick = () => mode(true);
   train.onclick = () => mode(false);
-  message("assistant","سلام، من ژلی‌ام. دوست داری روی کدوم قسمت از کسرها با هم کار کنیم؟ می‌تونی سؤالت رو بپرسی یا ازم تمرین و تکلیف بخوای.");
+  message("assistant","سلام 👋 من آقای رضایی، معلم هوش مصنوعی‌ات هستم. دوست داری روی کدوم قسمت از کسرها با هم کار کنیم؟ می‌تونی سؤالت رو بپرسی یا ازم تمرین و تکلیف بخوای.");
   mode(!isStatic);
-  if (isStatic) status.textContent = "این دمو تمرین و سنجش دارد. برای صحبت با ژلی نسخهٔ سروری مدرسه را باز کن.";
+  if (isStatic) status.textContent = "این دمو تمرین و سنجش دارد. برای صحبت با آقای رضایی نسخهٔ سروری مدرسه را باز کن.";
   controls();
 
   async function submit(text,canRetry = true) {
@@ -157,7 +210,7 @@
     controls();
     const row = message("user",text);
     let delivered = false;
-    status.textContent = "ژلی دارد به حرفت فکر می‌کند…";
+    status.textContent = "آقای رضایی دارد به حرفت فکر می‌کند…";
     try {
       const body = {text,history,activities:true,editor:{...work.settings(),board:!!document.getElementById("lab-skill")}};
       if (board) body.practice = {skill:board.skill,round:board.round,phase:board.phase};
@@ -182,7 +235,7 @@
           countdown();
         } else {
           const errors = {
-            "daily-quota":"سهمیهٔ رایگان گفت‌وگوی امروز تمام شد. تمرین و سنجش در دسترس است و فردا می‌توانی دوباره با ژلی حرف بزنی.",
+            "daily-quota":"سهمیهٔ رایگان گفت‌وگوی امروز تمام شد. تمرین و سنجش در دسترس است و فردا می‌توانی دوباره با آقای رضایی حرف بزنی.",
             "personal-info":"اطلاعات تماس را بردار و دوباره بفرست.",
             "independent-assessment":"سنجش مستقل کارگاه جمع کسرها هنوز باز است. پس از پایان آن می‌توانی پیامت را بفرستی.",
             "offline":"اتصال مدل در پنل مدیر مدرسه به تنظیم نیاز دارد. پیامت در کادر مانده است."
