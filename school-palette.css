@@ -64,3 +64,31 @@
 body{accent-color:var(--bright-lavender)}
 body:has(.campus-head),body.student-space{background:radial-gradient(ellipse at 8% 12%,color-mix(in srgb,var(--sky-blue-light) 65%,transparent),transparent 53%),linear-gradient(125deg,var(--pink-orchid),var(--plum) 55%,var(--wisteria-blue))}
 .campus-head .school,.hero .start,.student-space .glass-action.bright{background:linear-gradient(120deg,var(--sky-blue-light),var(--bright-lavender));color:var(--wisteria-blue-shade-80)}
+
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.student-space) :is(button:not(:disabled), a.start, a.cta, a.hero-tutor, a.school) {
+    transition: translate 150ms ease, scale 150ms ease, box-shadow 180ms ease;
+  }
+
+  @media (hover: hover) {
+    body:not(.student-space) :is(button:not(:disabled), a.start, a.cta, a.hero-tutor, a.school):hover {
+      translate: 0 -2px;
+      box-shadow: 0 5px 12px color-mix(in srgb, var(--wisteria-blue) 32%, transparent);
+    }
+  }
+
+  body:not(.student-space) :is(button:not(:disabled), a.start, a.cta, a.hero-tutor, a.school):active {
+    translate: 0 0;
+    scale: .97;
+  }
+
+  body:has(.campus-head):not(.student-space),
+  body:not(.student-space) :is(.staff-intro, .role, .studio-entry section) {
+    animation: school-gradient-drift 15s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes school-gradient-drift {
+  from { background-position: 0% 50%; background-size: 140% 140%; }
+  to { background-position: 100% 50%; background-size: 140% 140%; }
+}
