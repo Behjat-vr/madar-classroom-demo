@@ -43,7 +43,7 @@ function cellRow({x, y, count, lit, width, height, fuel = false}) {
     const mark = !active ? '<path d="M-4 0h8" stroke="#b388eb" stroke-width="2" stroke-linecap="round"/>' :
       fuel ? '<path d="M0-9Q-12 5-4 9Q2 13 6 7Q9 2 0-9Z" fill="#396e7c"/>' :
       '<path d="M2-10-6 2h5l-1 8L7-3H2Z" fill="#654f62"/>';
-    return '<rect x="' + (x + index*w + 1.5) + '" y="' + y + '" width="' + (w - 3) + '" height="' + height + '" rx="3" fill="' + (active ? (fuel ? '#80e0f8' : '#ca9ec4') : '#e1cff7') + '" stroke="' + (active ? (fuel ? '#509bad' : '#b18aab') : '#bb94ed') + '" stroke-width="1.5"/><g transform="translate(' + center + ' ' + mid + ')">' + mark + '</g>';
+    return '<rect class="fraction-cell'+(active?' is-lit':'')+'" x="' + (x + index*w + 1.5) + '" y="' + y + '" width="' + (w - 3) + '" height="' + height + '" rx="3" fill="' + (active ? (fuel ? '#80e0f8' : '#ca9ec4') : '#e1cff7') + '" stroke="' + (active ? (fuel ? '#509bad' : '#b18aab') : '#bb94ed') + '" stroke-width="1.5"/><g transform="translate(' + center + ' ' + mid + ')">' + mark + '</g>';
   }).join("");
 }
 
