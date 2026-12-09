@@ -74,6 +74,15 @@ function mountTeacherWork(root, tell, selectWork) {
     try {localStorage.setItem(settingsKey,JSON.stringify(settings));} catch {volatile=true;}
     draw();tell("تنظیمات آزمایشگاه اعمال شد.");
   }
+  function revise(count,days) {
+    if (locked || !validSettings({count,days,hints:true})) return;
+    return changeHomework(latest=>{
+      if (!latest || latest.phase!=="homework" || latest.assignment.submitted) {tell("برای ویرایش، یک تکلیف باز لازم است.");return latest;}
+      if (count<=latest.position) {tell("تعداد سؤال باید از تعداد پاسخ‌های ثبت‌شده بیشتر باشد.");return latest;}
+      tell("تعداد سؤال و مهلت تکلیف به‌روز شد.");
+      return {...latest,homework:Array(count).fill(latest.homework[0]),assignment:{...latest.assignment,due:Date.now()+days*86400000}};
+    });
+  }
   function editor() {
     const details = node("details");
     details.append(node("summary","ویرایشگر آزمایشگاه"));
@@ -92,6 +101,7 @@ function mountTeacherWork(root, tell, selectWork) {
       if (!validSettings(next)) {count.reportValidity();days.reportValidity();return;}
       configure(next);
     }));
+    if (homework?.phase==="homework") details.append(button("اعمال تعداد و مهلت روی تکلیف باز",()=>revise(count.valueAsNumber,days.valueAsNumber)));
     return details;
   }
   function task(kind,chosen,count = settings.count,days = settings.days) {
@@ -270,6 +280,6 @@ function mountTeacherWork(root, tell, selectWork) {
     const s = activeState(), q = s && engine.question(s);
     return !onBoard && q && engine.readAnswer(q,text);
   }
-  return {task,openBoard,handle,board,guidance,accepts,localRequest,configure,settings:()=>({...settings}),
+  return {task,revise,openBoard,handle,board,guidance,accepts,localRequest,configure,settings:()=>({...settings}),
     setLocked(value){locked=value;draw();},showBoard(value){onBoard=value;draw();}};
 }

@@ -198,6 +198,7 @@
       if (data.reply.activity) {
         work.setLocked(false);
         if (data.reply.activity.kind === "settings") work.configure(data.reply.activity);
+        else if (data.reply.activity.kind === "revise") await work.revise(data.reply.activity.count,data.reply.activity.days);
         else if (data.reply.activity.kind === "board") work.openBoard(data.reply.activity.mode,data.reply.activity.skill);
         else await work.task(data.reply.activity.kind,data.reply.activity.skill,data.reply.activity.count,data.reply.activity.days);
       } else if (board && data.source === "model") {

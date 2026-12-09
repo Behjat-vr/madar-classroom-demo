@@ -51,11 +51,13 @@ const activityPrompt = [
 
 function editorPrompt(v) {
   if (!v || ![1,2,3].includes(v.count) || !Number.isInteger(v.days) || v.days<1 || v.days>14 || typeof v.hints!=="boolean") return "";
-  return (v.board===true ? "برای باز کردن تخته یا شروع سنجش مستقل به درخواست شاگرد فقط @board practice 0 یا @board assessment 0 بنویس و شماره مهارت مناسب را جایگزین کن. " : "") + "تنظیم کنونی ویرایشگر: تعداد "+v.count+" مهلت "+v.days+" روز و سرنخ "+(v.hints?"on":"off")+". اگر کاربر خواست تنظیمات پیش‌فرض را تغییر دهی، فقط دستور @settings COUNT DAYS on/off بده؛ مقدارهای دیگر را حفظ کن. نمونه @settings 2 5 off";
+  return (v.board===true ? "برای باز کردن تخته یا شروع سنجش مستقل به درخواست شاگرد فقط @board practice 0 یا @board assessment 0 بنویس و شماره مهارت مناسب را جایگزین کن. " : "") + "برای ویرایش تکلیف باز از @revise COUNT DAYS استفاده کن. تنظیم کنونی ویرایشگر: تعداد "+v.count+" مهلت "+v.days+" روز و سرنخ "+(v.hints?"on":"off")+". اگر کاربر خواست تنظیمات پیش‌فرض را تغییر دهی، فقط دستور @settings COUNT DAYS on/off بده؛ مقدارهای دیگر را حفظ کن. نمونه @settings 2 5 off";
 }
 function activityReply(words,enabled) {
   const board = enabled && /^@board (practice|assessment) ([012])$/.exec(words.trim());
   if (board) return {text:"تخته را با موضوع انتخابی باز می‌کنم.",activity:{kind:"board",mode:board[1],skill:Number(board[2])}};
+  const revision = enabled && /^@revise ([1-3]) ([1-9]|1[0-4])$/.exec(words.trim());
+  if (revision) return {text:"تکلیف باز را بررسی می‌کنم.",activity:{kind:"revise",count:Number(revision[1]),days:Number(revision[2])}};
   const config = enabled && /^@settings ([1-3]) ([1-9]|1[0-4]) (on|off)$/i.exec(words.trim());
   if (config) return {text:"تنظیمات درخواستی را در ویرایشگر اعمال می‌کنم.",activity:{kind:"settings",count:Number(config[1]),days:Number(config[2]),hints:config[3]==="on"}};
   const match = enabled && /^@(exercise|homework) ([012])(?: ([1-3]) ([1-9]|1[0-4]))?\s*$/i.exec(words.trim());
