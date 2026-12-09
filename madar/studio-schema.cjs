@@ -34,8 +34,15 @@ CREATE TABLE IF NOT EXISTS studio_packs (
  title TEXT NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL, approved_at INTEGER,
  UNIQUE(release_id,class_id,owner,signature)
 );
+CREATE TABLE IF NOT EXISTS studio_escalations (
+ id TEXT PRIMARY KEY, class_id TEXT NOT NULL, release_id INTEGER,
+ learner TEXT NOT NULL, category TEXT NOT NULL CHECK(category IN ('stuck-learning','child-safety','teacher-review-request')),
+ status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','resolved')),
+ created_at INTEGER NOT NULL, resolved_at INTEGER
+);
 CREATE INDEX IF NOT EXISTS studio_class ON studio_releases(class_id,sequence);
 CREATE INDEX IF NOT EXISTS studio_packs_class ON studio_packs(class_id,status,approved_at);
+CREATE INDEX IF NOT EXISTS studio_escalations_class ON studio_escalations(class_id,status,created_at);
 `, rooms: `CREATE TABLE IF NOT EXISTS studio_rooms (
   id TEXT PRIMARY KEY, teacher_hash TEXT NOT NULL, name TEXT NOT NULL
 );

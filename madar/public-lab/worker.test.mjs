@@ -113,5 +113,21 @@ test("public studio Durable Object runs prepare-pack and publish-pack and forwar
   const studentList = await (await callDO({action:"list"},member.student)).json();
   assert.equal(studentList.packs.length,1);
   assert.equal(studentList.packs[0].homework[0].answer,undefined);
+
+  // بررسی list-tools و call-tool روی Cloudflare Worker Durable Object
+  const sToolList = await (await callDO({action:"list-tools"},member.student)).json();
+  assert.equal(sToolList.role,"student");
+  assert.ok(sToolList.tools.some(t => t.name === "teach_approved_lesson"));
+
+  const taught = await (await callDO({action:"call-tool",tool:"teach_approved_lesson",args:{packId:draft.packId}},member.student)).json();
+  assert.equal(taught.source,"approved-lesson");
+  assert.equal(taught.tasks.length,3);
+
+  const submitted = await (await callDO({action:"call-tool",tool:"submit_student_answer",args:{packId:draft.packId,mode:"practice",idx:0,answer:"۳"}},member.student)).json();
+  assert.equal(submitted.current.score,20);
+
+  const pReport = await (await callDO({action:"call-tool",tool:"get_progress_report",args:{}},member.parent)).json();
+  assert.equal(pReport.results.length,1);
+  assert.equal(pReport.summary.averageScore,20);
   sqlite.close();
 });

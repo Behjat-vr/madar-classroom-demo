@@ -1,6 +1,8 @@
 import schema from "../studio-schema.cjs";
 import studioKit from "../lesson-studio.cjs";
+import agentTools from "../agent-tools.cjs";
 const {studio,aiMessages,decodeProposal,requireValue,field}=studioKit;
+const {listToolsForRole,dispatchTool}=agentTools;
 
 async function digest(key) {
   const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(key));
@@ -65,13 +67,16 @@ export class LessonStudio {
         requireValue(classes.length<40);
         return json({id:await room(owner,b.name)});
       }
-      const result=await studio(db,actor,b,async(kind,instruction,current)=>{
+      const callAI = async (kind,instruction,current) => {
         await limited();
         let reply;
         try{reply=await env.AI.run("@cf/qwen/qwen3.8-27b",{messages:aiMessages(kind,instruction,current),max_tokens:1500,temperature:0.35,chat_template_kwargs:{enable_thinking:false}});}
         catch{throw Object.assign(Error("generation-failed"),{status:503});}
         return decodeProposal(reply.choices?.[0]?.message?.content ?? reply.response);
-      });
+      };
+      if (b.action === "list-tools") return json({role:actor.role,tools:listToolsForRole(actor.role)});
+      if (b.action === "call-tool") return json(await dispatchTool(db,actor,b.tool,b.args,callAI));
+      const result=await studio(db,actor,b,callAI);
       return json(result);
     } catch(e) {return json({error:e.status ? e.message : "studio-unavailable",...(e.details || {})},e.status || 503);}
   }

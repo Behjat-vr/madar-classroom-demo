@@ -188,7 +188,7 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
       const route = url.pathname.slice("/api/school/".length);
       let body;
       if (post) {
-        body = await bodyFrom(req,route==="studio" ? 32768 : 12000);
+        body = await bodyFrom(req,["studio","agent-tools"].includes(route) ? 32768 : 12000);
         need(body && typeof body === "object" && !Array.isArray(body));
       }
       if (route === "login" && post) {
@@ -205,10 +205,29 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
       }
       const user = currentUser(req);
       need(user,"session",401);
+      const studioActorFor = u => {
+        const classes = u.role==="teacher" ? sql("SELECT id,name FROM classes WHERE teacher_id=?").all(u.id) :
+          sql("SELECT c.id,c.name FROM classes c JOIN enrollment e ON c.id=e.class_id WHERE e.student_id=?").all(u.id);
+        return {role:u.role,owner:String(u.id),name:u.name,children:u.role==="parent"?sql("SELECT student_id FROM family WHERE parent_id=?").all(u.id).map(r=>String(r.student_id)):[],classes};
+      };
+      if (route === "agent-tools" && get) {
+        const {listToolsForRole} = require("./agent-tools.cjs");
+        return json(res,200,{role:user.role,tools:listToolsForRole(user.role)});
+      }
+      if (route === "agent-tools" && post) {
+        const {dispatchTool} = require("./agent-tools.cjs");
+        return json(res,200,await dispatchTool(studioDB,studioActorFor(user),body.tool,body.args,generateLesson));
+      }
       if (route==="studio" && post) {
-        const classes=user.role==="teacher" ? sql("SELECT id,name FROM classes WHERE teacher_id=?").all(user.id) :
-          sql("SELECT c.id,c.name FROM classes c JOIN enrollment e ON c.id=e.class_id WHERE e.student_id=?").all(user.id);
-        const actor={role:user.role,owner:String(user.id),name:user.name,children:user.role==="parent"?sql("SELECT student_id FROM family WHERE parent_id=?").all(user.id).map(r=>String(r.student_id)):[],classes};
+        const actor = studioActorFor(user);
+        if (body.action === "list-tools") {
+          const {listToolsForRole} = require("./agent-tools.cjs");
+          return json(res,200,{role:actor.role,tools:listToolsForRole(actor.role)});
+        }
+        if (body.action === "call-tool") {
+          const {dispatchTool} = require("./agent-tools.cjs");
+          return json(res,200,await dispatchTool(studioDB,actor,body.tool,body.args,generateLesson));
+        }
         return json(res,200,await require("./lesson-studio.cjs").studio(studioDB,actor,body,generateLesson));
       }
       const fields=intakeFields[user.role];
