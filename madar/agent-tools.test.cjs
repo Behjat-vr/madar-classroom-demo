@@ -34,7 +34,7 @@ test("محافظ خروجی مدل، توضیح متناسب با دانش‌آ�
   // بررسی فهرست ابزارها به تفکیک نقش
   assert.ok(listToolsForRole("teacher").some(t => t.name === "prepare_lesson_pack"));
   assert.ok(!listToolsForRole("student").some(t => t.name === "prepare_lesson_pack"));
-  assert.deepEqual(listToolsForRole("parent").map(t => t.name).sort(),["escalate_to_human","get_pedagogical_journal","get_progress_report"]);
+  assert.deepEqual(listToolsForRole("parent").map(t => t.name).sort(),["escalate_to_human","get_pedagogical_journal","get_progress_report","get_student_mastery_profile"]);
 
   // بررسی محافظ خروجی مدل روی افشای پاسخ و PII
   assert.equal(guardTutorOutput("جواب این سؤال ۵ است.",["۵"],"متن امن").guarded,"answer-disclosure");

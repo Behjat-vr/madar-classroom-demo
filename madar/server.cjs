@@ -2,6 +2,7 @@
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
+const {createHmac, randomBytes, timingSafeEqual} = require("node:crypto");
 const {pipeline} = require("node:stream/promises");
 const {skills,labels} = require("./dist/tutor-engine.js");
 const {childText,contactInfo,containsSecret,adult,needsAdult,conversationPrompt,boardPrompt,historyMessages,activityPrompt,activityReply,editorPrompt,studioToolPrompt,parseStudioToolIntent,parseModelToolCommand,formatToolConversationReply} = require("./conversation.cjs");
@@ -53,6 +54,14 @@ const prompt = [
 let active = 0;
 let providerRetryAt = 0;
 let requestTimes = [];
+const historySecret = process.env.MADAR_HISTORY_SECRET ? Buffer.from(process.env.MADAR_HISTORY_SECRET) : randomBytes(32);
+function signAssistantText(text) {
+  return createHmac("sha256",historySecret).update(String(text || "")).digest("hex");
+}
+function validAssistantSig(text,sig) {
+  if (typeof sig !== "string" || !/^[a-f0-9]{64}$/.test(sig)) return false;
+  return timingSafeEqual(Buffer.from(signAssistantText(text),"hex"),Buffer.from(sig,"hex"));
+}
 
 function json(res, status, data) {
   res.writeHead(status, {"Content-Type":"application/json; charset=utf-8", "Cache-Control":"no-store"});
@@ -157,7 +166,10 @@ async function coach(req,res,conversation=false) {
       if (moderation.results?.[0]?.flagged !== false) return json(res,200,{reply:adult});
     }
     const context = conversation ? "" : "مرحلهٔ جلسه " + labels[body.phase] + " است. هدف فعلی " + skills[body.skill].name + " است. محتوای تأییدشدهٔ درس:\n" + skills.map(skill => skill.name + "\n" + skill.lesson + "\n" + skill.example).join("\n\n");
-    const history = historyMessages(body.history,conversation);
+    const rawHistory = (process.env.MADAR_STRICT_HISTORY_SIGNATURES === "1" || body.requireSignedHistory === true) && Array.isArray(body.history)
+      ? body.history.filter(item => item?.role !== "assistant" || validAssistantSig(item?.text,item?.sig))
+      : body.history;
+    const history = historyMessages(rawHistory,conversation);
     const card=teachingCard(text);
     const grounding=card ? "\nنکته‌ی آموزشی مرتبط با پرسش فعلی: "+card.text : "";
     const parameters = {
@@ -185,8 +197,8 @@ async function coach(req,res,conversation=false) {
       if (moderation.results?.[0]?.flagged !== false) return json(res,200,{reply:adult});
     }
     if (!res.destroyed) {
-      if(card && reply.move==="redirect" && !/بزرگ.?تر|والدین|امنیت|آسیب|نگران/.test(reply.text))return json(res,200,{reply:{move:"explain",text:card.text},source:"lesson-card",card:card.id});
-      json(res,200,{reply,source:"model",model:servingModel,card:card?.id});
+      if(card && reply.move==="redirect" && !/بزرگ.?تر|والدین|امنیت|آسیب|نگران/.test(reply.text))return json(res,200,{reply:{move:"explain",text:card.text,sig:signAssistantText(card.text)},source:"lesson-card",card:card.id});
+      json(res,200,{reply:{...reply,sig:signAssistantText(reply.text)},source:"model",model:servingModel,card:card?.id});
     }
   } catch (error) {
     if (!res.destroyed) {

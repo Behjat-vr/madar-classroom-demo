@@ -43,6 +43,21 @@ const intakeFields = {
 function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,chooseReferenceTool,generateLesson}) {
   const stateDir = path.resolve(process.env.MADAR_DATA_DIR || path.join(__dirname,"..",".madar"));
   fs.mkdirSync(stateDir,{recursive:true});
+  const auditPath = path.join(stateDir,"audit.jsonl");
+  const audit = (event,meta={}) => {
+    try {
+      const safe = {ts:new Date().toISOString(),event};
+      for (const [k,v] of Object.entries(meta)) {
+        if (!/pass|secret|token|hash|code/i.test(k) && v !== undefined) safe[k] = v;
+      }
+      fs.appendFileSync(auditPath,JSON.stringify(safe)+"\n",{mode:0o600});
+    } catch { /* Never block request on audit I/O. */ }
+  };
+  const csvCell = value => {
+    let s = String(value ?? "").replace(/\r?\n/g," ");
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return '"' + s.replace(/"/g,'""') + '"';
+  };
   const db = new DatabaseSync(path.join(stateDir,"school.sqlite"));
   db.exec(`
     PRAGMA foreign_keys=ON;
@@ -224,7 +239,10 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
         checkRate("login",clientIp(req) + ":" + username,20);
         const password = validPassword(body.password);
         const account = sql("SELECT * FROM users WHERE username=? AND active=1").get(username);
-        need(matches(password,account?.hash || dummyHash) && account,"login",401);
+        if (!matches(password,account?.hash || dummyHash) || !account) {
+          audit("login-failed",{username,ip:clientIp(req)});
+          need(false,"login",401);
+        }
         makeSession(res,account.id);
         return json(res,200,{ok:true});
       }
@@ -270,6 +288,7 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
           throw error;
         }
         res.setHeader("Set-Cookie",cookie(sessionToken));
+        audit("register",{username,ip:clientIp(req)});
         return json(res,201,{ok:true});
       }
       const user = currentUser(req);
@@ -330,6 +349,7 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
         const inviteCode = randomBytes(18).toString("base64url");
         const inserted = sql("INSERT INTO invites(code_hash,role,class_id,student_id,created_by,created_at,expires_at) VALUES(?,?,?,?,?,?,?)")
           .run(encode(inviteCode),inviteRole,classId,studentId,user.id,now,expiresAt);
+        audit("create-invite",{actorId:user.id,role:inviteRole,classId,studentId});
         return json(res,201,{id:Number(inserted.lastInsertRowid),inviteCode,role:inviteRole,classId,studentId,expiresAt});
       }
       if (route === "revoke-invite" && post) {
@@ -340,7 +360,48 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
           ? sql("UPDATE invites SET expires_at=? WHERE id=? AND used_at IS NULL").run(now,body.id)
           : sql("UPDATE invites SET expires_at=? WHERE id=? AND created_by=? AND used_at IS NULL").run(now,body.id,user.id);
         need(resRevoke.changes === 1,"invalid-invite",404);
+        audit("revoke-invite",{actorId:user.id,inviteId:body.id});
         return json(res,200,{ok:true});
+      }
+      if (route === "export-csv" && get) {
+        need(user.role === "teacher" || user.role === "admin","forbidden",403);
+        const classParam = url.searchParams.get("classId");
+        const releaseParam = url.searchParams.get("release");
+        const clauses = [];
+        const params = [];
+        if (user.role === "teacher") {
+          const teacherClasses = sql("SELECT id FROM classes WHERE teacher_id=?").all(user.id).map(r => String(r.id));
+          if (!teacherClasses.length) {
+            res.writeHead(200,{"Content-Type":"text/csv; charset=utf-8","Content-Disposition":'attachment; filename="madar-grades.csv"',"Cache-Control":"no-store"});
+            return res.end("\uFEFFclass_id,release_id,lesson,learner,name,mode,idx,attempt,first_answer,answer,verdict,score,feedback\n");
+          }
+          if (classParam) {
+            need(teacherClasses.includes(String(classParam)),"forbidden",403);
+            clauses.push("r.class_id=?");
+            params.push(String(classParam));
+          } else {
+            clauses.push("r.class_id IN (" + teacherClasses.map(() => "?").join(",") + ")");
+            params.push(...teacherClasses);
+          }
+          clauses.push("r.owner=?");
+          params.push(String(user.id));
+        } else if (classParam) {
+          clauses.push("r.class_id=?");
+          params.push(String(classParam));
+        }
+        if (releaseParam) {
+          const relNum = Number(releaseParam);
+          need(Number.isSafeInteger(relNum) && relNum > 0,"invalid",400);
+          clauses.push("a.release_id=?");
+          params.push(relNum);
+        }
+        const whereSql = clauses.length ? " WHERE " + clauses.join(" AND ") : "";
+        const rows = sql("SELECT r.class_id,a.release_id,json_extract(r.content,'$.title') AS title,a.learner,a.name,a.mode,a.idx,a.attempt,a.first_answer,a.answer,COALESCE(v.verdict,a.verdict) AS verdict,COALESCE(v.score,CASE a.verdict WHEN 'correct' THEN 20 WHEN 'partial' THEN 10 WHEN 'incorrect' THEN 0 END) AS score,COALESCE(v.feedback,a.feedback) AS feedback FROM studio_progress a LEFT JOIN studio_reviews v USING(release_id,learner,mode,idx) JOIN studio_releases r ON a.release_id=r.sequence" + whereSql + " ORDER BY a.answered_at DESC").all(...params);
+        const header = "class_id,release_id,lesson,learner,name,mode,idx,attempt,first_answer,answer,verdict,score,feedback";
+        const lines = [header, ...rows.map(r => [r.class_id,r.release_id,r.title,r.learner,r.name,r.mode,r.idx,r.attempt,r.first_answer,r.answer,r.verdict,r.score,r.feedback].map(csvCell).join(","))];
+        audit("export-csv",{actorId:user.id,role:user.role,rowCount:rows.length});
+        res.writeHead(200,{"Content-Type":"text/csv; charset=utf-8","Content-Disposition":'attachment; filename="madar-grades.csv"',"Cache-Control":"no-store"});
+        return res.end("\uFEFF" + lines.join("\n") + "\n");
       }
       if (route === "agent-tools" && get) {
         const {listToolsForRole} = require("./agent-tools.cjs");

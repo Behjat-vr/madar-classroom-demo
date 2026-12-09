@@ -170,6 +170,30 @@ const toolDefinitions = [
     description:"مشاهدهٔ دفترچهٔ تربیتی و یادداشت‌های رشد با رعایت دقیق حریم هر نقش (دانش‌آموز: تشویق و عادت خود؛ والد: فرزند متصل + راهنمای خانه؛ معلم: کلاس خود + ارجاع‌های باز).",
     inputSchema:{classId:"string (optional, teacher only)"},
     errors:["403 forbidden"]
+  },
+  {
+    name:"resolve_escalation",
+    allowedRoles:["teacher"],
+    mutates:"Marks an open studio_escalations record as resolved with resolved_at timestamp and optional teacher resolution note.",
+    description:"بستن و ثبت نتیجهٔ رسیدگی به یک ارجاع انسانی باز در کلاس‌های معلم.",
+    inputSchema:{escalationId:"string",resolutionNote:"string (optional, <=350)"},
+    errors:["400 invalid","403 forbidden","404 missing","409 already-resolved","422 personal-info"]
+  },
+  {
+    name:"get_teacher_action_queue",
+    allowedRoles:["teacher"],
+    mutates:"read-only",
+    description:"دریافت کارتابل اولویت‌بندی‌شدهٔ روزانهٔ معلم: ارجاع‌های باز (ایمنی کودک در اولویت اول)، پاسخ‌های در انتظار بررسی (قدیمی‌ترین اول) و بسته‌های پیش‌نویس منتشرنشده.",
+    inputSchema:{classId:"string (optional)"},
+    errors:["403 forbidden"]
+  },
+  {
+    name:"get_student_mastery_profile",
+    allowedRoles:["teacher","parent","student"],
+    mutates:"read-only",
+    description:"گزارش تسلط درس‌به‌درس دانش‌آموز (تسلط، در حال رشد، نیازمند همراهی)، نرخ بهبود در تلاش دوباره و میزان استفاده از داربست، با رعایت دقیق دامنهٔ هر نقش.",
+    inputSchema:{learner:"string (required for teacher, optional for parent with one child)"},
+    errors:["400 invalid","403 forbidden"]
   }
 ];
 
@@ -659,6 +683,107 @@ async function dispatchTool(db,actor,toolName,rawArgs,generate) {
       scopedRooms
     );
     return {role:"teacher",notes,openEscalations};
+  }
+  if (toolName === "resolve_escalation") {
+    const escId = field(String(args.escalationId || ""),80);
+    const rooms = (actor.classes || []).map(c => String(c.id));
+    const [row] = await db.all("SELECT id,class_id,release_id,learner,category,status,created_at,resolved_at FROM studio_escalations WHERE id=?",[escId]);
+    requireValue(row,"missing",404);
+    requireValue(rooms.includes(String(row.class_id)),"forbidden",403);
+    requireValue(row.status === "open","already-resolved",409,{message:"این ارجاع قبلاً بسته شده است."});
+    const note = args.resolutionNote !== undefined && String(args.resolutionNote).trim() !== "" ? field(args.resolutionNote,350) : "";
+    if (note) requireValue(!piiPattern.test(note),"personal-info",422);
+    const now = Date.now();
+    const changed = await db.run("UPDATE studio_escalations SET status='resolved',resolved_at=? WHERE id=? AND status='open'",[now,escId]);
+    requireValue(changed,"already-resolved",409);
+    if (note) {
+      const noteId = "res-" + now.toString(36) + "-" + Math.abs(Math.floor(Math.random() * 1e6)).toString(36);
+      await db.run(
+        "INSERT INTO studio_pedagogy_notes(id,class_id,learner,author,author_role,kind,trait,message,visible_to_parent,visible_to_student,created_at) VALUES(?,?,?,?,?,'habit-goal','growth',?,0,0,?)",
+        [noteId,String(row.class_id),row.learner,actor.owner,"teacher",note,now]
+      );
+    }
+    return {escalationId:row.id,classId:String(row.class_id),learner:row.learner,category:row.category,status:"resolved",resolvedAt:now};
+  }
+  if (toolName === "get_teacher_action_queue") {
+    const rooms = (actor.classes || []).map(c => String(c.id));
+    if (!rooms.length) return {openEscalations:[],pendingReviews:[],draftPacks:[],summary:{openEscalationCount:0,childSafetyCount:0,pendingReviewCount:0,draftPackCount:0}};
+    const scopedRooms = args.classId ? (rooms.includes(String(args.classId)) ? [String(args.classId)] : []) : rooms;
+    requireValue(scopedRooms.length > 0,"forbidden",403);
+    const placeholders = scopedRooms.map(() => "?").join(",");
+    const openEscalations = await db.all(
+      "SELECT id,class_id AS classId,release_id AS releaseId,learner,category,status,created_at AS createdAt FROM studio_escalations WHERE class_id IN (" + placeholders + ") AND status='open' ORDER BY CASE category WHEN 'child-safety' THEN 0 WHEN 'teacher-review-request' THEN 1 ELSE 2 END, created_at ASC",
+      scopedRooms
+    );
+    const pendingReviews = await db.all(
+      "SELECT a.release_id AS release,r.class_id AS classId,a.learner,a.name,a.mode,a.idx,a.attempt,a.answer,a.answered_at AS answeredAt,json_extract(r.content,'$.title') AS title,json_extract(r.content,'$.questions['||a.idx||'].prompt') AS prompt FROM studio_progress a LEFT JOIN studio_reviews v USING(release_id,learner,mode,idx) JOIN studio_releases r ON a.release_id=r.sequence WHERE r.class_id IN (" + placeholders + ") AND r.owner=? AND COALESCE(v.verdict,a.verdict)='review' ORDER BY a.answered_at ASC LIMIT 50",
+      [...scopedRooms,actor.owner]
+    );
+    const draftPacks = await db.all(
+      "SELECT id AS packId,release_id AS release,class_id AS classId,title,created_at AS createdAt FROM studio_packs WHERE class_id IN (" + placeholders + ") AND owner=? AND status='draft' ORDER BY created_at DESC LIMIT 30",
+      [...scopedRooms,actor.owner]
+    );
+    return {
+      openEscalations,
+      pendingReviews,
+      draftPacks,
+      summary:{
+        openEscalationCount:openEscalations.length,
+        childSafetyCount:openEscalations.filter(e => e.category === "child-safety").length,
+        pendingReviewCount:pendingReviews.length,
+        draftPackCount:draftPacks.length
+      }
+    };
+  }
+  if (toolName === "get_student_mastery_profile") {
+    let targetLearner;
+    let rows;
+    if (actor.role === "student") {
+      requireValue(actor.owner,"forbidden",403);
+      targetLearner = actor.owner;
+      const rooms = (actor.classes || []).map(c => String(c.id));
+      if (!rooms.length) return {learner:targetLearner,lessons:[],overallMastery:null,retryImprovedCount:0,scaffoldCount:0};
+      rows = await db.all(
+        "SELECT a.release_id,a.mode,a.idx,a.attempt,a.first_verdict,COALESCE(v.verdict,a.verdict) AS verdict,COALESCE(v.score,CASE a.verdict WHEN 'correct' THEN 20 WHEN 'partial' THEN 10 WHEN 'incorrect' THEN 0 END) AS score,json_extract(r.content,'$.title') AS title FROM studio_progress a LEFT JOIN studio_reviews v USING(release_id,learner,mode,idx) JOIN studio_releases r ON a.release_id=r.sequence WHERE a.learner=? AND r.class_id IN (" + rooms.map(() => "?").join(",") + ")",
+        [targetLearner,...rooms]
+      );
+    } else if (actor.role === "parent") {
+      const children = actor.children || [];
+      targetLearner = args.learner ? String(args.learner).trim() : (children.length === 1 ? children[0] : "");
+      requireValue(targetLearner && children.includes(targetLearner),"forbidden",403);
+      rows = await db.all(
+        "SELECT a.release_id,a.mode,a.idx,a.attempt,a.first_verdict,COALESCE(v.verdict,a.verdict) AS verdict,COALESCE(v.score,CASE a.verdict WHEN 'correct' THEN 20 WHEN 'partial' THEN 10 WHEN 'incorrect' THEN 0 END) AS score,json_extract(r.content,'$.title') AS title FROM studio_progress a LEFT JOIN studio_reviews v USING(release_id,learner,mode,idx) JOIN studio_releases r ON a.release_id=r.sequence WHERE a.learner=?",
+        [targetLearner]
+      );
+    } else {
+      const rooms = (actor.classes || []).map(c => String(c.id));
+      requireValue(rooms.length > 0,"forbidden",403);
+      targetLearner = field(String(args.learner || ""),64);
+      rows = await db.all(
+        "SELECT a.release_id,a.mode,a.idx,a.attempt,a.first_verdict,COALESCE(v.verdict,a.verdict) AS verdict,COALESCE(v.score,CASE a.verdict WHEN 'correct' THEN 20 WHEN 'partial' THEN 10 WHEN 'incorrect' THEN 0 END) AS score,json_extract(r.content,'$.title') AS title FROM studio_progress a LEFT JOIN studio_reviews v USING(release_id,learner,mode,idx) JOIN studio_releases r ON a.release_id=r.sequence WHERE a.learner=? AND r.class_id IN (" + rooms.map(() => "?").join(",") + ") AND r.owner=?",
+        [targetLearner,...rooms,actor.owner]
+      );
+    }
+    const [scRow] = await db.all("SELECT COUNT(*) AS count FROM studio_scaffolds WHERE learner=?",[targetLearner]);
+    const byLesson = new Map();
+    let retryImprovedCount = 0;
+    for (const r of rows) {
+      if (!byLesson.has(r.release_id)) byLesson.set(r.release_id,{release:r.release_id,title:r.title,total:0,scoredCount:0,scoreSum:0,correct:0,pendingReview:0});
+      const st = byLesson.get(r.release_id);
+      st.total++;
+      if (typeof r.score === "number") { st.scoredCount++; st.scoreSum += r.score; }
+      if (r.verdict === "correct") st.correct++;
+      if (r.verdict === "review") st.pendingReview++;
+      if ((r.attempt || 1) > 1 && r.first_verdict !== "correct" && r.verdict === "correct") retryImprovedCount++;
+    }
+    const lessons = [...byLesson.values()].map(l => {
+      const pct = l.scoredCount ? Math.round((l.scoreSum / (l.scoredCount * 20)) * 100) : null;
+      const level = pct === null ? "pending" : pct >= 85 ? "mastered" : pct >= 50 ? "developing" : "needs-support";
+      return {release:l.release,title:l.title,total:l.total,correct:l.correct,pendingReview:l.pendingReview,masteryPercent:pct,level};
+    });
+    const scoredLessons = lessons.filter(l => typeof l.masteryPercent === "number");
+    const overallMastery = scoredLessons.length ? Math.round(scoredLessons.reduce((a,b) => a + b.masteryPercent,0) / scoredLessons.length) : null;
+    return {learner:targetLearner,lessons,overallMastery,retryImprovedCount,scaffoldCount:Number(scRow?.count || 0)};
   }
   requireValue(false,"unknown-tool",404);
 }
