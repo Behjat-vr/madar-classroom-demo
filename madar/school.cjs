@@ -23,9 +23,14 @@ function label(value,limit=100) {
   need(text && text.length <= limit);
   return text;
 }
-function validPassword(value) {
-  need(typeof value === "string" && value.length >= 12 && value.length <= 128,"password-length");
+function validPassword(value,status=400) {
+  need(typeof value === "string" && value.length >= 12 && value.length <= 128,"password-length",status);
   return value;
+}
+function validUsername(value,status=400) {
+  const username = typeof value === "string" ? value.trim().toLowerCase() : "";
+  need(/^[a-z0-9][a-z0-9._-]{2,39}$/.test(username),"username-format",status);
+  return username;
 }
 const activeUser = "SELECT id, username, name, role FROM users WHERE id=? AND active=1";
 
@@ -50,6 +55,8 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
     CREATE TABLE IF NOT EXISTS family(parent_id INTEGER REFERENCES users(id), student_id INTEGER REFERENCES users(id), PRIMARY KEY(parent_id,student_id));
     CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY, class_id INTEGER NOT NULL REFERENCES classes(id), title TEXT NOT NULL, note TEXT NOT NULL, due INTEGER NOT NULL, skill INTEGER NOT NULL CHECK(skill BETWEEN 0 AND 2));
     CREATE TABLE IF NOT EXISTS deliveries(task_id INTEGER REFERENCES tasks(id), student_id INTEGER REFERENCES users(id), due INTEGER NOT NULL, answer TEXT, submitted INTEGER, correct INTEGER, feedback TEXT NOT NULL DEFAULT '', PRIMARY KEY(task_id,student_id));
+    CREATE TABLE IF NOT EXISTS invites(id INTEGER PRIMARY KEY, code_hash TEXT UNIQUE NOT NULL, role TEXT NOT NULL CHECK(role IN ('teacher','parent','student')), class_id INTEGER REFERENCES classes(id), student_id INTEGER REFERENCES users(id), created_by INTEGER NOT NULL REFERENCES users(id), created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, used_at INTEGER, used_by INTEGER REFERENCES users(id));
+    CREATE INDEX IF NOT EXISTS invites_creator ON invites(created_by,created_at);
   `);
   const sql = command => db.prepare(command);
   db.exec(require("./studio-schema.cjs").content);
@@ -76,6 +83,13 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
     res.setHeader("Set-Cookie",cookie(token));
   };
   const attempts = [];
+  const registerAttempts = [];
+  const checkRate = bucket => {
+    const now = Date.now();
+    while (bucket.length && bucket[0] < now - 60_000) bucket.shift();
+    need(bucket.length < 20,"rate",429);
+    bucket.push(now);
+  };
   const visibleDeliveries = `
     SELECT t.id, t.title, t.note, t.skill, c.name AS className, d.student_id AS studentId, u.name AS student,
            d.due, d.submitted, d.correct, d.feedback, d.answer
@@ -197,10 +211,7 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
         need(body && typeof body === "object" && !Array.isArray(body));
       }
       if (route === "login" && post) {
-        const now = Date.now();
-        while (attempts.length && attempts[0]<now-60_000) attempts.shift();
-        need(attempts.length<20,"rate",429);
-        attempts.push(now);
+        checkRate(attempts);
         const username = label(body.username,40).toLowerCase();
         const password = validPassword(body.password);
         const account = sql("SELECT * FROM users WHERE username=? AND active=1").get(username);
@@ -208,8 +219,120 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
         makeSession(res,account.id);
         return json(res,200,{ok:true});
       }
+      if (route === "register" && post) {
+        checkRate(registerAttempts);
+        const rawCode = typeof body.inviteCode === "string" ? body.inviteCode.trim() : "";
+        need(rawCode.length >= 8 && rawCode.length <= 128,"invalid-invite",422);
+        const displayName = typeof body.name === "string" ? body.name.trim() : "";
+        need(displayName && displayName.length <= 100,"invalid",422);
+        const username = validUsername(body.username,422);
+        const password = validPassword(body.password,422);
+        const hash = passwordHash(password);
+        const codeHash = encode(rawCode);
+        const now = Date.now();
+        const sessionToken = randomBytes(32).toString("hex");
+        db.exec("BEGIN IMMEDIATE");
+        try {
+          const invite = sql("SELECT id,role,class_id,student_id,expires_at,used_at FROM invites WHERE code_hash=?").get(codeHash);
+          need(invite && invite.used_at === null && invite.expires_at > now,"invalid-invite",422);
+          if (invite.role === "student" && invite.class_id !== null) {
+            need(sql("SELECT id FROM classes WHERE id=?").get(invite.class_id),"invalid-invite",422);
+          }
+          if (invite.role === "parent" && invite.student_id !== null) {
+            need(sql(activeUser).get(invite.student_id)?.role === "student","invalid-invite",422);
+          }
+          need(!sql("SELECT id FROM users WHERE username=?").get(username),"username-taken",409);
+          const claimed = sql("UPDATE invites SET used_at=? WHERE id=? AND used_at IS NULL AND expires_at>?").run(now,invite.id,now);
+          need(claimed.changes === 1,"invalid-invite",422);
+          const created = sql("INSERT INTO users(username,name,role,hash) VALUES(?,?,?,?)").run(username,displayName,invite.role,hash);
+          const userId = Number(created.lastInsertRowid);
+          sql("UPDATE invites SET used_by=? WHERE id=?").run(userId,invite.id);
+          if (invite.role === "student" && invite.class_id !== null) {
+            sql("INSERT OR IGNORE INTO enrollment(class_id,student_id) VALUES(?,?)").run(invite.class_id,userId);
+          }
+          if (invite.role === "parent" && invite.student_id !== null) {
+            sql("INSERT OR IGNORE INTO family(parent_id,student_id) VALUES(?,?)").run(userId,invite.student_id);
+          }
+          sql("DELETE FROM sessions WHERE expires<?").run(now);
+          sql("INSERT INTO sessions VALUES(?,?,?)").run(encode(sessionToken),userId,now + day / 2);
+          db.exec("COMMIT");
+        } catch (error) {
+          db.exec("ROLLBACK");
+          throw error;
+        }
+        res.setHeader("Set-Cookie",cookie(sessionToken));
+        return json(res,201,{ok:true});
+      }
       const user = currentUser(req);
       need(user,"session",401);
+      if (route === "invites" && get) {
+        need(user.role === "admin" || user.role === "teacher","forbidden",403);
+        const query = `
+          SELECT i.id, i.role, i.class_id AS classId, c.name AS className,
+                 i.student_id AS studentId, s.name AS studentName,
+                 i.created_at AS createdAt, i.expires_at AS expiresAt, i.used_at AS usedAt
+          FROM invites i
+          LEFT JOIN classes c ON c.id=i.class_id
+          LEFT JOIN users s ON s.id=i.student_id`;
+        const rows = user.role === "admin"
+          ? sql(query + " ORDER BY i.id DESC LIMIT 100").all()
+          : sql(query + " WHERE i.created_by=? ORDER BY i.id DESC LIMIT 100").all(user.id);
+        const now = Date.now();
+        return json(res,200,{invites:rows.map(r => ({...r,status:r.usedAt ? "used" : r.expiresAt <= now ? "expired" : "active"}))});
+      }
+      if (route === "create-invite" && post) {
+        need(user.role === "admin" || user.role === "teacher","forbidden",403);
+        const inviteRole = body.role;
+        need(["teacher","parent","student"].includes(inviteRole),"invalid",400);
+        if (user.role === "teacher") need(inviteRole === "student" || inviteRole === "parent","forbidden",403);
+        let classId = null, studentId = null;
+        if (inviteRole === "student") {
+          if (body.classId !== undefined && body.classId !== null && body.classId !== "") {
+            need(Number.isSafeInteger(body.classId) && body.classId > 0);
+            const cls = user.role === "admin"
+              ? sql("SELECT id FROM classes WHERE id=?").get(body.classId)
+              : sql("SELECT id FROM classes WHERE id=? AND teacher_id=?").get(body.classId,user.id);
+            need(cls,"forbidden",403);
+            classId = cls.id;
+          } else if (user.role === "teacher") {
+            need(false,"invalid",400);
+          }
+        } else if (inviteRole === "parent") {
+          if (body.studentId !== undefined && body.studentId !== null && body.studentId !== "") {
+            need(Number.isSafeInteger(body.studentId) && body.studentId > 0);
+            const child = user.role === "admin"
+              ? sql(activeUser).get(body.studentId)
+              : sql("SELECT u.id,u.role FROM users u JOIN enrollment e ON e.student_id=u.id JOIN classes c ON c.id=e.class_id WHERE u.id=? AND u.active=1 AND c.teacher_id=?").get(body.studentId,user.id);
+            need(child?.role === "student","forbidden",403);
+            studentId = child.id;
+          } else if (user.role === "teacher") {
+            need(false,"invalid",400);
+          }
+        }
+        const now = Date.now();
+        let expiresAt = now + 7 * day;
+        if (body.expiresInHours !== undefined) {
+          need(Number.isInteger(body.expiresInHours) && body.expiresInHours >= 1 && body.expiresInHours <= 720,"invalid",400);
+          expiresAt = now + body.expiresInHours * 3_600_000;
+        } else if (body.expiresAt !== undefined) {
+          need(Number.isSafeInteger(body.expiresAt) && body.expiresAt > now && body.expiresAt <= now + 30 * day,"invalid",400);
+          expiresAt = body.expiresAt;
+        }
+        const inviteCode = randomBytes(18).toString("base64url");
+        const inserted = sql("INSERT INTO invites(code_hash,role,class_id,student_id,created_by,created_at,expires_at) VALUES(?,?,?,?,?,?,?)")
+          .run(encode(inviteCode),inviteRole,classId,studentId,user.id,now,expiresAt);
+        return json(res,201,{id:Number(inserted.lastInsertRowid),inviteCode,role:inviteRole,classId,studentId,expiresAt});
+      }
+      if (route === "revoke-invite" && post) {
+        need(user.role === "admin" || user.role === "teacher","forbidden",403);
+        need(Number.isSafeInteger(body.id) && body.id > 0,"invalid",400);
+        const now = Date.now();
+        const resRevoke = user.role === "admin"
+          ? sql("UPDATE invites SET expires_at=? WHERE id=? AND used_at IS NULL").run(now,body.id)
+          : sql("UPDATE invites SET expires_at=? WHERE id=? AND created_by=? AND used_at IS NULL").run(now,body.id,user.id);
+        need(resRevoke.changes === 1,"invalid-invite",404);
+        return json(res,200,{ok:true});
+      }
       if (route === "agent-tools" && get) {
         const {listToolsForRole} = require("./agent-tools.cjs");
         return json(res,200,{role:user.role,tools:listToolsForRole(user.role)});
@@ -269,7 +392,8 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
         return json(res,200,{ok:true});
       }
       if (route === "logout" && post) {
-        sql("DELETE FROM sessions WHERE token=?").run(encode(token));
+        const currentToken = getToken(req);
+        if (currentToken) sql("DELETE FROM sessions WHERE token=?").run(encode(currentToken));
         res.setHeader("Set-Cookie",cookie(""));
         return json(res,200,{ok:true});
       }

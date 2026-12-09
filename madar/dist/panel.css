@@ -39,3 +39,11 @@
 .school-question{padding:12px;background:var(--bright-lavender-tint-80);border-radius:10px}
 .school-question .teaching-bar span{height:39px}
 @media(max-width:700px){.school-grid{grid-template-columns:1fr}.school-hero{background-image:linear-gradient(90deg,transparent,var(--wisteria-blue-shade-70) 57%),url("assets/student-guide.webp");background-position:left;background-size:auto,420px auto}.school-box{padding:14px}.school-nav{flex-wrap:nowrap;padding:0}.school-nav .school-class{font-size:13px}}
+
+.school-auth{margin-inline:auto;padding:clamp(18px,4vw,32px);border:1px solid white;background:linear-gradient(145deg,white,var(--pink-orchid));box-shadow:0 16px 40px color-mix(in srgb,var(--wisteria-blue) 22%,transparent)}
+.school-auth-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-block:14px}
+.school-auth-modes button,.school-auth button{min-height:44px}
+.school-auth-modes [aria-pressed="true"]{background:var(--wisteria-blue-shade-70);color:white}
+.school-auth .school-form{display:grid;grid-template-columns:minmax(0,1fr)}
+.school-auth .school-form label{min-width:0}
+.school-auth .school-form input{width:100%;box-sizing:border-box}
