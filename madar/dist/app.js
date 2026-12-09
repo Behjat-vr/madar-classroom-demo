@@ -99,7 +99,9 @@ function drawExercise() {
   if (solved) action = studentButton("next",session.step === 2 ? "پایان مأموریت" : "ایستگاه بعدی","left");
   const hintAction = solved ? "" : '<button class="hint" data-action="hint" ' + (rec.hints >= 2 ? "disabled" : "") + '>' + icon("bulb") + (rec.hints === 1 ? 'سرنخ دوم' : rec.hints === 2 ? 'هر دو سرنخ را دیدی' : 'یک سرنخ می‌خواهم') + '</button>';
   const hints = rec.hints && !solved ? '<div class="hint-box" id="hints" tabindex="-1"><strong>سرنخ استاد رضایی</strong><ul>' + stage.hints.slice(0,rec.hints).map(h => '<li>' + h + '</li>').join("") + '</ul></div>' : '';
-  byId("exercise").innerHTML = '<div class="exercise-body">' + assistant + '<h3 id="exercise-title" tabindex="-1">' + stage.question + '</h3><div class="diagram-frame">' + lessonDiagram(session.step) + '</div><fieldset class="choices"><legend class="sr-only">' + stage.question + '</legend>' + choices + '</fieldset>' + hints + feedback(stage,rec) + '</div><div class="exercise-actions">' + action + hintAction + '</div>';
+  const highlight=rec.checked===null || solved ? "" :
+    (session.step===0 && rec.checked===2) || (session.step===1 && rec.checked===1) ? " guide-all" : " guide-lit";
+  byId("exercise").innerHTML = '<div class="exercise-body">'  + assistant + '<h3 id="exercise-title" tabindex="-1">' + stage.question + '</h3><div class="diagram-frame'+highlight+'">' + lessonDiagram(session.step) + '</div><fieldset class="choices"><legend class="sr-only">' + stage.question + '</legend>' + choices + '</fieldset>' + hints + feedback(stage,rec) + '</div><div class="exercise-actions">' + action + hintAction + '</div>';
 }
 function drawJournal() {
   const notes = stages.flatMap((stage,i) => session.learned[i] ? ['<li><span class="note-icon">' + icon(stage.symbol) + '</span><div><h3>' + stage.title + '</h3><p>' + stage.takeaway + '</p></div></li>'] : []);
@@ -146,11 +148,14 @@ document.addEventListener("click",e => {
     save(); render(); focusById("exercise-title"); return;
   }
   if (!current()) return;
-  let target;
+  let target, recovered=false;
   if (action === "check" && !passed(session.step) && record().selected !== null) {
     record().checked = record().selected;
     record().tries++;
-    if (passed(session.step)) session.learned[session.step] = true;
+    if (passed(session.step)) {
+      session.learned[session.step] = true;
+      recovered=record().tries>1;
+    }
     target = "feedback";
   } else if (action === "next" && passed(session.step)) {
     session.step++;
@@ -159,6 +164,17 @@ document.addEventListener("click",e => {
     record().hints++;
     target = "hints";
   } else return;
-  save(); render(); focusById(target);
+  save(); render();
+  if(recovered){
+    const feedback=byId("feedback");
+    feedback.querySelector("strong").textContent="آفرین، این بار درست پیدا کردی!";
+    const burst=document.createElement("span");
+    burst.className="retry-sparkles";burst.setAttribute("aria-hidden","true");
+    for(let i=0;i<6;i++){
+      const spark=document.createElement("i");spark.textContent="✦";spark.style.setProperty("--angle",i*60+"deg");burst.append(spark);
+    }
+    feedback.append(burst);
+  }
+  focusById(target);
 });
 render();

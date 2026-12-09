@@ -177,3 +177,23 @@ footer img{opacity:.85}
 @media(max-width:360px){.hero-art{left:-45px}.hero-content{width:68%}.star-total{font-size:11px}.choice{padding-inline:11px}.radio-mark{right:3px}.here{padding-inline:5px}}
 @media(max-width:540px){.hero-art{mask-image:linear-gradient(to bottom,transparent,var(--wisteria-blue-shade-100) 12%),linear-gradient(to right,var(--wisteria-blue-shade-100) 57%,transparent 100%);mask-composite:intersect}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+#class-view .guide-all .fraction-cell,
+#class-view .guide-lit .fraction-cell.is-lit {
+  stroke: var(--wisteria-blue-shade-70);
+  stroke-width: 3;
+  fill: var(--sky-blue-light);
+}
+#class-view .feedback { position: relative; }
+#class-view .retry-sparkles { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  #class-view .guide-all .fraction-cell,
+  #class-view .guide-lit .fraction-cell.is-lit { animation: class-board-glow 650ms ease-out; }
+  #class-view .retry-sparkles { display: block; position: absolute; inset-block-start: 50%; inset-inline-end: 42px; pointer-events: none; }
+  #class-view .retry-sparkles i { position: absolute; color: var(--bright-lavender); font-style: normal; animation: class-retry-star 750ms ease-out both; }
+}
+@keyframes class-board-glow { from { filter: brightness(1.35); } to { filter: brightness(1); } }
+@keyframes class-retry-star {
+  from { opacity: 1; transform: scale(.45); }
+  to { opacity: 0; transform: rotate(var(--angle)) translateX(32px) scale(1.15); }
+}
