@@ -305,6 +305,62 @@
       "با نام کاربری و رمز حساب مدرسه وارد شو."),auth);
     return card;
   }
+  function invitations() {
+    const admin=state.user.role==="admin";
+    const students=admin ? state.users.filter(u=>u.role==="student" && u.active).map(u=>[u.id,u.name]) :
+      [...new Map(state.roster.map(u=>[u.studentId,u.student])).entries()];
+    const draft=form([
+      select("role","نقش حساب",[[ "student","دانش‌آموز"],["parent","والد"],...(admin?[["teacher","معلم"]]:[])]),
+      select("classId","کلاس مقصد",classrooms()),
+      select("studentId","فرزند",students),
+      select("expiresInHours","اعتبار دعوت",[[24,"یک روز"],[168,"هفت روز"],[720,"سی روز"]])
+    ],"صدور کد دعوت",async values=>{
+      const created=await request("create-invite",{
+        role:values.role,expiresInHours:Number(values.expiresInHours),
+        ...(values.role==="student"&&values.classId?{classId:Number(values.classId)}:{}),
+        ...(values.role==="parent"&&values.studentId?{studentId:Number(values.studentId)}:{})
+      });
+      const code=node("input");code.type="text";code.readOnly=true;code.dir="ltr";code.value=created.inviteCode;
+      const label=node("label","کد دعوت تازه");label.append(code);
+      const copied=node("p");copied.setAttribute("role","status");
+      const copy=action("کپی کد دعوت",async()=>{
+        try{await navigator.clipboard.writeText(code.value);copied.textContent="کد کپی شد.";}
+        catch{code.focus();code.select();copied.textContent="کد انتخاب شد. آن را از منوی دستگاه کپی کن.";}
+      });
+      issued.replaceChildren(node("p","کد را اکنون بردار. در فهرست دعوت‌ها دوباره نمایش داده نمی‌شود."),label,copy,copied);
+      await loadList();
+    });
+    draft.elements.role.value="student";
+    draft.elements.expiresInHours.value="168";
+    for(const key of ["classId","studentId"])if(admin)draft.elements[key].options[0].textContent="اتصال در فرصتی دیگر";
+    function updateScope(){
+      for(const [key,role] of [["classId","student"],["studentId","parent"]]){
+        const input=draft.elements[key],show=draft.elements.role.value===role;
+        input.parentElement.hidden=!show;input.disabled=!show;input.required=show&&!admin;
+      }
+    }
+    draft.elements.role.onchange=updateScope;updateScope();
+    const issued=node("div"),list=node("div"),refreshList=action("به‌روزرسانی دعوت‌ها",e=>void perform(loadList,e.currentTarget,""));
+    list.setAttribute("aria-live","polite");
+    const card=box("مدیریت دعوت‌ها",draft,issued,node("h3","دعوت‌های صادرشده"),refreshList,list);
+    async function loadList(){
+      const {invites}=await request("invites");
+      list.replaceChildren();
+      const statuses={active:"فعال",used:"استفاده‌شده",expired:"منقضی یا باطل‌شده"};
+      list.append(items(invites,"هنوز دعوتی صادر نشده است.",invite=>{
+        const result=[node("strong","دعوت "+number(invite.id)+" · "+roles[invite.role]+" · "+statuses[invite.status]),
+          node("p",[invite.className,invite.studentName,"اعتبار تا "+date.format(invite.expiresAt)].filter(Boolean).join(" · "))];
+        if(invite.status==="active")result.push(action("ابطال دعوت",e=>{
+          if(!confirm("این دعوت باطل شود؟"))return;
+          void perform(async()=>{await request("revoke-invite",{id:invite.id});await loadList();},e.currentTarget,"دعوت باطل شد.");
+        }));
+        return result;
+      }));
+    }
+    list.textContent="در حال دریافت دعوت‌ها…";
+    loadList().catch(error=>{list.textContent=errors[error.message]||"دریافت دعوت‌ها انجام نشد. دوباره تلاش کن.";});
+    return card;
+  }
   function render() {
     const logged=Boolean(state?.user);
     document.body.classList.toggle("student-space",state?.user?.role==="student");
@@ -322,6 +378,7 @@
     el("school-title").textContent="پنل "+roles[user.role];
     el("school-subtitle").textContent=user.name;
     const options=[...views[user.role],["intake","گفت‌وگو با استاد رضایی",greeting],["security","رمز و حساب",security]];
+    if (["admin","teacher"].includes(user.role)) options.push(["invites","دعوت‌ها",invitations]);
     if (["teacher","student","parent"].includes(user.role)) options.push(["studio","درس‌های کلاس",()=>{
       const link=node("a",user.role==="teacher"?"ساخت، بازبینی و انتشار درس":user.role==="parent"?"نتیجهٔ تمرین و تکلیف فرزندم":"یادگیری و تکلیف با استاد رضایی");link.href="lesson-studio.html";
       return box("درس‌های کلاس",link);
