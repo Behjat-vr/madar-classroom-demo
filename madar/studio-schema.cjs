@@ -28,7 +28,14 @@ CREATE TABLE IF NOT EXISTS studio_reviews (
  score INTEGER NOT NULL, verdict TEXT NOT NULL, feedback TEXT NOT NULL, revision INTEGER NOT NULL,
  PRIMARY KEY(release_id,learner,mode,idx)
 );
+CREATE TABLE IF NOT EXISTS studio_packs (
+ id TEXT PRIMARY KEY, release_id INTEGER NOT NULL, class_id TEXT NOT NULL,
+ owner TEXT NOT NULL, signature TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','published')),
+ title TEXT NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL, approved_at INTEGER,
+ UNIQUE(release_id,class_id,owner,signature)
+);
 CREATE INDEX IF NOT EXISTS studio_class ON studio_releases(class_id,sequence);
+CREATE INDEX IF NOT EXISTS studio_packs_class ON studio_packs(class_id,status,approved_at);
 `, rooms: `CREATE TABLE IF NOT EXISTS studio_rooms (
   id TEXT PRIMARY KEY, teacher_hash TEXT NOT NULL, name TEXT NOT NULL
 );

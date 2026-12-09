@@ -73,6 +73,6 @@ export class LessonStudio {
         return decodeProposal(reply.choices?.[0]?.message?.content ?? reply.response);
       });
       return json(result);
-    } catch(e) {return json({error:e.status ? e.message : "studio-unavailable"},e.status || 503);}
+    } catch(e) {return json({error:e.status ? e.message : "studio-unavailable",...(e.details || {})},e.status || 503);}
   }
 }

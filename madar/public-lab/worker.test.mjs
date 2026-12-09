@@ -51,3 +51,67 @@ test("activity-aware clients get actionable homework and explanations keep their
   env.AI.run = async () => ({response:"مخرج تعداد همهٔ قسمت‌هاست."});
   assert.deepEqual((await (await ask(body,env)).json()).reply,{text:"مخرج تعداد همهٔ قسمت‌هاست."});
 });
+
+test("public studio Durable Object runs prepare-pack and publish-pack and forwards structured errors",async () => {
+  const {DatabaseSync} = await import("node:sqlite");
+  const {LessonStudio} = await import("./studio.mjs");
+  const sqlite = new DatabaseSync(":memory:");
+  const ctx = {
+    storage:{
+      sql:{
+        exec(query,...params) {
+          if (!params.length && /CREATE TABLE|CREATE VIEW|CREATE INDEX/i.test(query)) {
+            sqlite.exec(query);
+            return {toArray:() => [],rowsWritten:0};
+          }
+          const stmt = sqlite.prepare(query);
+          if (/^\s*SELECT\b/i.test(query)) return {toArray:() => stmt.all(...params),rowsWritten:0};
+          const res = stmt.run(...params);
+          return {toArray:() => [],rowsWritten:res.changes};
+        }
+      },
+      transactionSync(fn) {
+        sqlite.exec("BEGIN");
+        try { const r = fn(); sqlite.exec("COMMIT"); return r; }
+        catch (e) { sqlite.exec("ROLLBACK"); throw e; }
+      }
+    }
+  };
+  const doInstance = new LessonStudio(ctx,{CHAT_LIMIT:{limit:async () => ({success:true})}});
+  const workspace = "11111111-1111-4111-8111-111111111111";
+  const callDO = (b,token = "") => doInstance.fetch(new Request("https://studio.internal/",{
+    method:"POST",
+    body:JSON.stringify({b,token,workspace,ip:"127.0.0.1"})
+  }));
+
+  const created = await (await callDO({action:"create-workspace",name:"کلاس عمومی"})).json();
+  const teacherToken = created.secret;
+  const list0 = await (await callDO({action:"list"},teacherToken)).json();
+  const classId = list0.classes[0].id;
+
+  await callDO({action:"save",kind:"question",id:"q1",rev:0,content:{prompt:"۲+۱؟",answer:"۳"}},teacherToken);
+  await callDO({action:"save",kind:"question",id:"q2",rev:0,content:{prompt:"۲+۲؟",answer:"۴"}},teacherToken);
+  await callDO({action:"save",kind:"question",id:"q3",rev:0,content:{prompt:"۲+۳؟",answer:"۵"}},teacherToken);
+  await callDO({action:"save",kind:"lesson",id:"l1",rev:0,content:{
+    title:"جمع",goal:"جمع ساده",body:"شمارش روی هم",questions:["q1","q2","q3"],modes:["practice","both","homework"]
+  }},teacherToken);
+  const prev = await (await callDO({action:"preview",id:"l1",classId},teacherToken)).json();
+  await callDO({action:"publish",id:"l1",classId,approved:true,signature:prev.signature},teacherToken);
+
+  const shortRes = await callDO({action:"prepare-pack",practiceCount:3,homeworkCount:1},teacherToken);
+  assert.equal(shortRes.status,422);
+  const shortBody = await shortRes.json();
+  assert.equal(shortBody.error,"insufficient-questions");
+  assert.equal(shortBody.shortfall.practice,1);
+
+  const draft = await (await callDO({action:"prepare-pack",instruction:"برای همین درس دو تمرین و یک تکلیف آماده کن"},teacherToken)).json();
+  assert.equal(draft.status,"draft");
+  const pub = await (await callDO({action:"publish-pack",packId:draft.packId,approved:true,signature:draft.signature},teacherToken)).json();
+  assert.equal(pub.status,"published");
+
+  const member = await (await callDO({action:"add-member",classId,name:"سارا"},teacherToken)).json();
+  const studentList = await (await callDO({action:"list"},member.student)).json();
+  assert.equal(studentList.packs.length,1);
+  assert.equal(studentList.packs[0].homework[0].answer,undefined);
+  sqlite.close();
+});

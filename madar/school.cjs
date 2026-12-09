@@ -281,7 +281,7 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
       execute(body,user);
       return json(res,200,{ok:true});
     } catch (error) {
-      return json(res,error.status || 400,{error:error.status ? error.message : "invalid"});
+      return json(res,error.status || 400,{error:error.status ? error.message : "invalid",...(error.details || {})});
     }
   }
   school.inIndependentReference=req=>{
