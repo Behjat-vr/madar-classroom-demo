@@ -161,6 +161,7 @@
     if(isLesson){
       const bank=el("fieldset");bank.append(el("legend","انتخاب سؤال از بانک"));
       const questions=state.items.filter(i=>i.kind==="question");
+      if(item)questions.sort((a,b)=>(item.questions.includes(a.id)?item.questions.indexOf(a.id):Infinity)-(item.questions.includes(b.id)?item.questions.indexOf(b.id):Infinity));
 
       for(const q of questions){
         const l=el("label"),c=el("input"),select=el("select");
@@ -170,7 +171,11 @@
         for(const [value,title] of Object.entries(placements)){const option=el("option",title);option.value=value;select.append(option);}
         select.value=index<0?"practice":item.modes?.[index]??(item.questions.length===1?"both":index<Math.ceil(item.questions.length/2)?"practice":"homework");
         placement.hidden=!c.checked;c.addEventListener("change",()=>{placement.hidden=!c.checked;});
-        refs.push({id:q.id,prompt:q.prompt,c,select});bank.append(l,placement);
+        refs.push({id:q.id,prompt:q.prompt,reference:q.answer,c,select,apply(proposal){
+          if(!this.forked){this.id=crypto.randomUUID();this.forked=true;}
+          this.prompt=proposal.prompt;this.reference=proposal.answer;l.lastChild.textContent=this.prompt;
+          select.setAttribute("aria-label","جایگاه "+this.prompt);
+        }});bank.append(l,placement);
       }
       s.append(bank);
       const panel=el("details");panel.append(el("summary","تنظیم جایگاه سؤال‌ها با ژلی"));
@@ -199,10 +204,38 @@
           const prompt=field(box,"صورت سؤال پیشنهادی",q.prompt,true,550),answer=field(box,"پاسخ مرجع پیشنهادی",q.answer,true,550);
           for(const [value,title] of Object.entries(placements)){const o=el("option",title);o.value=value;select.append(o);}
           select.setAttribute("aria-label","جایگاه سؤال پیشنهادی");select.value=q.mode;box.append(select);bank.append(box);
-          refs.push({id:crypto.randomUUID(),get prompt(){return prompt.value;},answer,c,select});
+          refs.push({id:crypto.randomUUID(),get prompt(){return prompt.value;},get reference(){return answer.value;},apply(proposal){prompt.value=proposal.prompt;answer.value=proposal.answer;},answer,c,select});
         }
         showOrder();dirty=true;preview.replaceChildren();notice.textContent="سؤال‌ها و پاسخ‌های مرجع در فرم آمادهٔ ویرایش‌اند. پس از بازبینی، پیش‌نویس را ذخیره کن.";
       }));s.append(creator);
+      const revision=el("details");revision.append(el("summary","بازنویسی یک سؤال با ژلی"));
+      const sequence=el("ol"),comparison=el("div");revision.append(sequence);
+      function revisionOrder(){sequence.replaceChildren(...chosen().map(ref=>el("li",ref.prompt)));comparison.replaceChildren();}
+      revision.addEventListener("toggle",()=>{if(revision.open)revisionOrder();});
+      bank.addEventListener("input",revisionOrder);
+      const change=field(revision,"فرمان بازنویسی سؤال","",true,600);
+      change.placeholder="سؤال دوم رو ساده‌تر کن";
+      change.addEventListener("input",()=>comparison.replaceChildren());
+      revision.append(button("دیدن پیشنهاد بازنویسی",async()=>{
+        comparison.replaceChildren();revisionOrder();
+        const words="اول دوم سوم چهارم پنجم ششم هفتم هشتم نهم دهم یازدهم دوازدهم سیزدهم چهاردهم پانزدهم شانزدهم هفدهم هجدهم نوزدهم بیستم".split(" ");
+        const text=change.value.replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)%16));
+        const matches=[...text.matchAll(/(?:سؤال|سوال|پرسش)\s+(?:شمارهٔ?\s+)?(\S+)/g)];
+        const word=matches[0]?.[1].replace(/[،,.؟]/g,"").replace(/ی$/,"");
+        const pos=/^\d+$/.test(word)?Number(word):words.indexOf(word)+1;
+        const target=chosen()[pos-1];
+        if(matches.length!==1 || !target || /(?:اول|دوم|سوم|\d+)\s*و\s*(?:اول|دوم|سوم|چهارم|\d+)/.test(text)){notice.textContent="شمارهٔ یک سؤال از فهرست را مشخص کن.";return;}
+        const old={prompt:target.prompt,answer:target.reference};
+        const {proposal}=await api({action:"revise-question",instruction:text,question:old,lesson:data()});
+        for(const [label,q] of [["نسخهٔ قبلی",old],["پیشنهاد ژلی",proposal]]){
+          const group=el("fieldset");group.append(el("legend",label),el("p",q.prompt),el("p","پاسخ مرجع · "+q.answer));comparison.append(group);
+        }
+        comparison.append(button("تأیید بازنویسی همین سؤال",()=>{
+          if(chosen()[pos-1]!==target || target.prompt!==old.prompt || target.reference!==old.answer){revisionOrder();return;}
+          target.apply(proposal);dirty=true;preview.replaceChildren();showOrder();revisionOrder();
+          notice.textContent="بازنویسی همین سؤال در پیش‌نویس اعمال شد.";
+        }),button("کنار گذاشتن پیشنهاد",()=>comparison.replaceChildren()));
+      }),comparison);s.append(revision);
     }
     const data=()=>Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value]));
     const helper=el("details");helper.append(el("summary","نوشتن یا ویرایش با ژلی"));
@@ -218,7 +251,7 @@
         const chosen=refs.filter(ref=>ref.c.checked);
         content.questions=chosen.map(ref=>ref.id);content.modes=chosen.map(ref=>ref.select.value);
       }
-      await api({action:"save",kind:tab,id:docId,rev:item?.rev||0,content,additions:refs.filter(r=>r.c.checked && r.answer).map(r=>({id:r.id,prompt:r.prompt,answer:r.answer.value}))});
+      await api({action:"save",kind:tab,id:docId,rev:item?.rev||0,content,additions:refs.filter(r=>r.c.checked && (r.answer || r.forked)).map(r=>({id:r.id,prompt:r.prompt,answer:r.reference}))});
       selected=docId;await load();notice.textContent="پیش‌نویس ذخیره شد.";
     },true),button("بارگیری آخرین نسخه",async()=>{if(allowChange())await load();}));
     const preview=el("div");

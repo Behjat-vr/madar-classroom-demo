@@ -157,3 +157,16 @@ test("generated lesson questions remain editable before atomic draft save and ex
   await assert.rejects(studio(db,student,request),{status:403});
   sql.close();
 });
+
+test("question revision proposes only the target and its key without writing to the bank",async()=>{
+  const teacher={role:"teacher",owner:"t",classes:[]};
+  const question={prompt:"دو بسته سه‌تایی و یک مهره چند مهره می‌شود؟",answer:"۷"};
+  const request={action:"revise-question",instruction:"سؤال دوم رو ساده‌تر کن",lesson:{title:"جمع",goal:"شمارش",body:"دو دسته را بشمار."},question};
+  const proposal={prompt:"دو مهره و یک مهره چند مهره می‌شود؟",answer:"۳"};
+  assert.deepEqual(await studio({},teacher,request,async(kind,_,context)=>{
+    assert.equal(kind,"revise-question");assert.deepEqual(context.question,question);assert.equal(context.body,request.lesson.body);
+    return {...proposal,mode:"homework"};
+  }),{proposal});
+  await assert.rejects(studio({},teacher,request,async()=>question),{status:502});
+  await assert.rejects(studio({},{...teacher,role:"student"},request),{status:403});
+});
