@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {pipeline} = require("node:stream/promises");
 const {skills,labels} = require("./dist/tutor-engine.js");
-const {childText,contactInfo,adult,needsAdult,conversationPrompt,boardPrompt,historyMessages,activityPrompt,activityReply,editorPrompt,studioToolPrompt,parseStudioToolIntent,parseModelToolCommand,formatToolConversationReply} = require("./conversation.cjs");
+const {childText,contactInfo,containsSecret,adult,needsAdult,conversationPrompt,boardPrompt,historyMessages,activityPrompt,activityReply,editorPrompt,studioToolPrompt,parseStudioToolIntent,parseModelToolCommand,formatToolConversationReply} = require("./conversation.cjs");
 const {createSchool} = require("./school.cjs");
 const {teachingCard,localGuide} = require("./teaching-cards.cjs");
 
@@ -95,7 +95,7 @@ function replyFrom(response) {
   let reply;
   try {reply=JSON.parse(content.trim().replace(/^```(?:json)?\s*|\s*```$/gi,""));} catch {throw Error("reply-format");}
   const msg = typeof reply?.text === "string" ? reply.text.trim() : "";
-  if (!moves.includes(reply?.move) || !msg || msg.length > 480 || contactInfo(msg)) throw new Error("invalid-reply");
+  if (!moves.includes(reply?.move) || !msg || msg.length > 480 || contactInfo(msg) || containsSecret(msg)) throw new Error("invalid-reply");
   return {move:reply.move,text:msg};
 }
 async function runConversationTool(req,res,cmd) {
@@ -123,7 +123,7 @@ async function coach(req,res,conversation=false) {
   if (!text || (!conversation && (!phases.includes(body.phase) || !Number.isInteger(body.skill) || !skills[body.skill]))) return json(res,400,{error:"invalid-request"});
   const boardContext = conversation ? boardPrompt(body.practice) : "";
   if (boardContext === null) return json(res,400,{error:"invalid-request"});
-  if (contactInfo(text)) return json(res,422,{error:"personal-info"});
+  if (contactInfo(text) || containsSecret(text)) return json(res,422,{error:"personal-info"});
   if (needsAdult(text)) {
     let escalationId;
     try {
@@ -175,7 +175,7 @@ async function coach(req,res,conversation=false) {
     let reply;
     if(conversation){
       const words=completion.choices?.[0]?.message?.content?.trim();
-      if(!words || words.length>1500 || contactInfo(words))throw Error("invalid-reply");
+      if(!words || words.length>1500 || contactInfo(words) || containsSecret(words))throw Error("invalid-reply");
       const modelToolCmd = parseModelToolCommand(words,actorRole,body.studioContext);
       if (modelToolCmd) return await runConversationTool(req,res,modelToolCmd);
       reply=activityReply(words,body.activities === true);
@@ -293,7 +293,9 @@ async function generateLesson(kind,instruction,current) {
 const school = createSchool({origin:appOrigin,json,bodyFrom,checkModel,intakeReply,isOnline:configured,chooseReferenceTool,generateLesson});
 const server = http.createServer(async (req,res) => {
   res.setHeader("X-Content-Type-Options","nosniff");
+  res.setHeader("X-Frame-Options","DENY");
   res.setHeader("Referrer-Policy","no-referrer");
+  res.setHeader("Permissions-Policy","camera=(), geolocation=(), payment=()");
   res.setHeader("Content-Security-Policy","default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'");
   try {
     if (!allowedHosts.has(req.headers.host)) return json(res,421,{error:"host"});
@@ -301,6 +303,7 @@ const server = http.createServer(async (req,res) => {
     if (url.pathname.startsWith("/api/school/")) return await school(req,res,url);
     if (url.pathname === "/api/tutor/status" && req.method === "GET") return json(res,200,{configured:configured()});
     if (["/api/tutor/ask","/api/tutor/conversation"].includes(url.pathname) && req.method === "POST") {
+      if (process.env.MADAR_REQUIRE_AUTH_FOR_TUTOR === "1" && !school.actorRole(req)) return json(res,401,{error:"session"});
       if(school.inIndependentReference(req))return json(res,409,{error:"independent-assessment"});
       return await coach(req,res,url.pathname === "/api/tutor/conversation");
     }

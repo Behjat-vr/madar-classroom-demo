@@ -60,6 +60,9 @@ export class LessonStudio {
       }
       if(b.action==="add-member"){
         requireValue(actor.role==="teacher" && classes.some(c=>c.id===b.classId),"forbidden",403);
+        await limited();
+        const [{count}]=await db.all("SELECT COUNT(*) AS count FROM studio_members",[]);
+        requireValue(Number(count)<200,"member-limit",409);
         const student=workspace+"."+crypto.randomUUID(),parent=workspace+"."+crypto.randomUUID();
         await db.run("INSERT INTO studio_members VALUES(?,?,?,?,?)",[crypto.randomUUID(),field(b.name,90),b.classId,await digest(student),await digest(parent)]);
         return json({student,parent});

@@ -74,7 +74,8 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
     sql("INSERT INTO users(username,name,role,hash) VALUES(?,?,?,?)").run("admin","مدیر مدار","admin",passwordHash(first));
   }
   const dummyHash = passwordHash(randomBytes(18).toString("base64url"));
-  const cookie = token => "madar_session="+token+"; Path=/; HttpOnly; SameSite=Strict; Max-Age="+(token ? 43200 : 0);
+  const secureCookie = typeof origin === "string" && origin.startsWith("https://") ? "; Secure" : "";
+  const cookie = token => "madar_session="+token+"; Path=/; HttpOnly; SameSite=Strict"+secureCookie+"; Max-Age="+(token ? 43200 : 0);
   const getToken = req => /(?:^|;\s*)madar_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || "")?.[1];
   const makeSession = (res,id) => {
     const token = randomBytes(32).toString("hex");
@@ -82,13 +83,21 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
     sql("INSERT INTO sessions VALUES(?,?,?)").run(encode(token),id,Date.now()+day/2);
     res.setHeader("Set-Cookie",cookie(token));
   };
-  const attempts = [];
-  const registerAttempts = [];
-  const checkRate = bucket => {
+  const rateBuckets = new Map();
+  const clientIp = req => String(req.socket?.remoteAddress || "local");
+  const checkRate = (scope,key,limit=20) => {
     const now = Date.now();
-    while (bucket.length && bucket[0] < now - 60_000) bucket.shift();
-    need(bucket.length < 20,"rate",429);
-    bucket.push(now);
+    const bucketKey = scope + ":" + key;
+    if (rateBuckets.size > 500) {
+      for (const [k,list] of rateBuckets) {
+        const fresh = list.filter(t => t >= now - 60_000);
+        if (fresh.length) rateBuckets.set(k,fresh); else rateBuckets.delete(k);
+      }
+    }
+    const list = (rateBuckets.get(bucketKey) || []).filter(t => t >= now - 60_000);
+    need(list.length < limit,"rate",429);
+    list.push(now);
+    rateBuckets.set(bucketKey,list);
   };
   const visibleDeliveries = `
     SELECT t.id, t.title, t.note, t.skill, c.name AS className, d.student_id AS studentId, u.name AS student,
@@ -211,8 +220,8 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
         need(body && typeof body === "object" && !Array.isArray(body));
       }
       if (route === "login" && post) {
-        checkRate(attempts);
         const username = label(body.username,40).toLowerCase();
+        checkRate("login",clientIp(req) + ":" + username,20);
         const password = validPassword(body.password);
         const account = sql("SELECT * FROM users WHERE username=? AND active=1").get(username);
         need(matches(password,account?.hash || dummyHash) && account,"login",401);
@@ -220,7 +229,7 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
         return json(res,200,{ok:true});
       }
       if (route === "register" && post) {
-        checkRate(registerAttempts);
+        checkRate("register",clientIp(req),20);
         const rawCode = typeof body.inviteCode === "string" ? body.inviteCode.trim() : "";
         need(rawCode.length >= 8 && rawCode.length <= 128,"invalid-invite",422);
         const displayName = typeof body.name === "string" ? body.name.trim() : "";
@@ -338,10 +347,12 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
         return json(res,200,{role:user.role,tools:listToolsForRole(user.role)});
       }
       if (route === "agent-tools" && post) {
+        checkRate("tools",String(user.id),120);
         const {dispatchTool} = require("./agent-tools.cjs");
         return json(res,200,await dispatchTool(studioDB,studioActorFor(user),body.tool,body.args,generateLesson));
       }
       if (route==="studio" && post) {
+        checkRate("studio",String(user.id),120);
         const actor = studioActorFor(user);
         if (body.action === "list-tools") {
           const {listToolsForRole} = require("./agent-tools.cjs");

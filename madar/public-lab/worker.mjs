@@ -53,7 +53,7 @@ export default {
     if (!text) return json({error:"invalid-request"},400);
     const board = tutor.boardPrompt(body.practice);
     if (board === null) return json({error:"invalid-request"},400);
-    if (tutor.contactInfo(text)) return json({error:"personal-info"},422);
+    if (tutor.contactInfo(text) || tutor.containsSecret(text)) return json({error:"personal-info"},422);
     if (tutor.needsAdult(text)) return json({source:"adult-support",reply:tutor.adult});
 
     if (request.headers.get("Authorization") && env.STUDIO) {
@@ -79,7 +79,7 @@ export default {
       const result = await env.AI.run(model,{messages,max_tokens:600,temperature:0.35,chat_template_kwargs:{enable_thinking:false}});
       const content = result.choices?.[0]?.message?.content ?? result.response;
       const answer = typeof content === "string" ? content.replace(/<think>[\s\S]*?<\/think>/gi,"").trim() : "";
-      if (!answer || /<\/?think>/i.test(answer) || answer.length > 1500 || tutor.contactInfo(answer)) {
+      if (!answer || /<\/?think>/i.test(answer) || answer.length > 1500 || tutor.contactInfo(answer) || tutor.containsSecret(answer)) {
         return json({error:"conversation-unavailable"},502);
       }
       return json({source:"model",model,reply:tutor.activityReply(answer,body.activities === true)});
