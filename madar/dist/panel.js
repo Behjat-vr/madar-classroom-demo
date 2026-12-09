@@ -86,7 +86,9 @@
       if (error.status === 401 && error.message === "session") {state=null;render();}
     } finally { running=false; if (button) button.disabled=false; }
   }
-  async function refresh() { state = await request("dashboard"); render(); }
+  async function refresh() { state = await request("dashboard");
+    if(state.user.role==="student"){try{state.lessons=(await request("studio",{action:"list"})).lessons;}catch{state.lessons=[];}}
+    render(); }
   const mutate = (route,data) => async values => { await request(route,data(values)); await refresh(); };
   const id = (values,k) => Number(values[k]);
   const field = (name,title,type="text") => [name,title,type];
@@ -251,6 +253,8 @@
   }
   function render() {
     const logged=Boolean(state?.user);
+    document.body.classList.toggle("student-space",state?.user?.role==="student");
+    if(state?.user?.role==="student")studentGlitter();
     tabs.hidden=!logged;
     el("school-logout").hidden=!logged;
     if (!logged) {
@@ -282,7 +286,9 @@
       if(!state.reference?.length)section.append(node("p","هنوز فعالیتی با حساب مدرسه ثبت نشده است."));
       return section;
     }]);
-    if(!selected && !state.intake.answers.length)selected="intake";
+    if(user.role==="student"){
+      options.unshift(["home","کلاس من",()=>studentHome({name:user.name,tasks:state.tasks,lessons:state.lessons||[],onWork:()=>{selected="work";render();}})]);
+    }else if(!selected && !state.intake.answers.length)selected="intake";
     const active=options.find(v=>v[0]===selected) || options[0];
     tabs.replaceChildren(...options.map(v=>{
       const b=action(v[1],()=>{selected=v[0];notice("");render();tabs.querySelector("[aria-current]")?.focus();});
@@ -292,7 +298,7 @@
     const total=state.tasks?.length;
     const stats=user.role==="admin" ? [["حساب",state.users.length],["کلاس",state.classes.length],["تحویل",state.deliveries.submitted]] :
       [["تکلیف",total],["تحویل‌شده",state.tasks.filter(t=>t.submitted).length]];
-    content.replaceChildren(kpis(stats),active[2]());
+    content.replaceChildren(...(active[0]==="home"?[]:[kpis(stats)]),active[2]());
   }
   el("school-logout").addEventListener("click",e=>void perform(async()=>{
     await request("logout",{});state=null;selected=null;agentStatus=null;render();

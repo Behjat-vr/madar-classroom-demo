@@ -1,0 +1,41 @@
+.school-nav .school-class{display:flex;align-items:center;gap:6px;margin-inline-start:auto;color:var(--deep);font-weight:750}
+.school-class svg{width:16px;height:16px}
+.school-shell{min-height:84vh;padding-bottom:32px}
+.school-hero{display:flex;align-items:center;gap:19px;border-radius:var(--radius);background:#29234d url("assets/jelly-orbit.webp") left 42% / 620px auto no-repeat;color:#fff;padding:22px 26px;margin-bottom:16px}
+.school-hero img{border:2px solid #ffdc8a;border-radius:20px}
+.school-hero h1{font-size:clamp(25px,4vw,42px);line-height:1.45;font-weight:900}
+.school-hero p{color:#f0e9ff;font-size:13px}
+.school-hero p:first-child{color:#ffdc8a;font-weight:750}
+.school-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
+.school-tabs button{min-height:40px;padding:6px 12px;border:1px solid #dfd7f0;border-radius:10px;background:#fff;color:#5c4a79;font-weight:700}
+.school-tabs button[aria-current]{background:#e8ddfc;color:#402678;border-color:#c8b4ef}
+.school-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.school-box{padding:18px 21px;overflow-wrap:anywhere}
+.school-box h2{margin-bottom:10px}
+.school-box h3{margin:8px 0}
+.school-box p{color:var(--muted)}
+.school-stack{display:grid;gap:12px}
+.school-form{display:grid;gap:9px;justify-items:start}
+.school-form label{display:grid;gap:4px;width:100%;font-size:14px;font-weight:720}
+.school-form input,.school-form select,.school-form textarea,.school-filter{width:100%;min-height:43px;border:1px solid #cfc8dd;background:#fff;border-radius:10px;padding:7px 10px;color:var(--ink);font:inherit}
+.school-form textarea{resize:vertical;min-height:68px}
+.school-form .primary{margin-top:3px}
+.school-list{list-style:none;padding:0;margin:0}
+.school-list li{padding:8px 0}
+.school-list li+li{border-top:1px solid var(--line)}
+.school-list li button{margin-inline-start:8px}
+.school-record{border:1px solid var(--line);border-radius:11px;padding:11px 13px;background:#fcfbff;overflow-wrap:anywhere}
+.school-record summary{cursor:pointer;font-weight:750}
+.school-record p{margin:4px 0}
+.school-record .school-form{margin-top:9px}
+.school-label{display:inline-block;width:max-content;max-width:100%;margin-inline-start:8px;background:#eee7fc;color:#573988;border-radius:99px;padding:0 8px;font-size:12px}
+#school-notice{margin:0 0 12px;padding:9px 13px;border-radius:10px;background:#e8f3ed;color:#244836}
+#school-notice.error{background:#fff1d7;color:#714725}
+.school-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-bottom:14px}
+.school-summary p{margin:0}
+.school-summary strong{display:block;color:#544294;font-size:24px}
+.school-login{width:min(100%,500px)}
+.school-empty{padding:12px 0;color:var(--muted)}
+.school-question{padding:12px;background:#f4eefb;border-radius:10px}
+.school-question .teaching-bar span{height:39px}
+@media(max-width:700px){.school-grid{grid-template-columns:1fr}.school-hero{background-image:linear-gradient(90deg,transparent,#29234d 57%),url("assets/jelly-orbit.webp");background-position:left;background-size:auto,420px auto}.school-box{padding:14px}.school-nav{flex-wrap:nowrap;padding:0}.school-nav .school-class{font-size:13px}}
