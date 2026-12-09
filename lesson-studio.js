@@ -66,10 +66,11 @@
     s.append(button("افزودن کلاس",async()=>{await api({action:"add-class",name:name.value});await load();}),button("خروج از فضای معلم",()=>{remember("");state=null;start();}));
     return s;
   }
+  const placements={practice:"تمرین",homework:"تکلیف",both:"هر دو"};
   function contents(parent,data,teacher){
     parent.append(el("h3",data.title),el("p",data.goal),el("p",data.body));
     const list=el("ol");
-    for(const q of data.questions){const li=el("li",teacher?q.prompt:q);if(teacher)li.append(el("p","پاسخ مرجع · "+q.answer));list.append(li);}
+    for(const q of data.questions){const li=el("li",teacher?q.prompt:q);if(teacher)li.append(el("strong"," · "+placements[q.mode]),el("p","پاسخ مرجع · "+q.answer));list.append(li);}
     parent.append(list);
   }
   function students(){
@@ -83,6 +84,7 @@
           const source=el("details");source.append(el("summary","متن تأییدشدهٔ معلم"),el("p",l.body));a.append(source);
           for(const mode of ["practice","homework"]){
             const tasks=lesson.tasks.filter(t=>t.mode===mode),done=lesson.answers.filter(t=>t.mode===mode);
+            if(!tasks.length)continue;
             const heading=el("h4",(mode==="practice"?"تمرین":"تکلیف")+" · "+done.length+" از "+tasks.length+" پاسخ ثبت شده");a.append(heading);
             for(const t of tasks){
               const box=el("div");a.append(box);
@@ -160,7 +162,16 @@
       const bank=el("fieldset");bank.append(el("legend","انتخاب سؤال از بانک"));
       const questions=state.items.filter(i=>i.kind==="question");
       if(!questions.length)bank.append(el("p","درس را ذخیره کن. سپس در بانک سؤال، اولین سؤال را بساز."));
-      for(const q of questions){const l=el("label"),c=el("input");c.type="checkbox";c.value=q.id;c.checked=!!item?.questions.includes(q.id);l.append(c,document.createTextNode(q.prompt));refs.push(c);bank.append(l);}
+      for(const q of questions){
+        const l=el("label"),c=el("input"),select=el("select");
+        const index=item?.questions.indexOf(q.id)??-1;
+        c.type="checkbox";c.checked=index>=0;l.append(c,document.createTextNode(q.prompt));
+        const placement=el("label","جایگاه سؤال");placement.append(select);select.setAttribute("aria-label","جایگاه "+q.prompt);
+        for(const [value,title] of Object.entries(placements)){const option=el("option",title);option.value=value;select.append(option);}
+        select.value=index<0?"practice":item.modes?.[index]??(item.questions.length===1?"both":index<Math.ceil(item.questions.length/2)?"practice":"homework");
+        placement.hidden=!c.checked;c.addEventListener("change",()=>{placement.hidden=!c.checked;});
+        refs.push({id:q.id,c,select});bank.append(l,placement);
+      }
       s.append(bank);
     }
     const data=()=>Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value]));
@@ -173,7 +184,10 @@
     }));s.append(helper);
     const docId=item?.id || crypto.randomUUID();
     s.append(button("ذخیرهٔ پیش‌نویس",async()=>{
-      const content=data();if(isLesson)content.questions=refs.filter(n=>n.checked).map(n=>n.value);
+      const content=data();if(isLesson){
+        const chosen=refs.filter(ref=>ref.c.checked);
+        content.questions=chosen.map(ref=>ref.id);content.modes=chosen.map(ref=>ref.select.value);
+      }
       await api({action:"save",kind:tab,id:docId,rev:item?.rev||0,content});
       selected=docId;await load();notice.textContent="پیش‌نویس ذخیره شد.";
     },true),button("بارگیری آخرین نسخه",async()=>{if(allowChange())await load();}));
