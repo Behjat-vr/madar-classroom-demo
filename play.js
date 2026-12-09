@@ -92,7 +92,7 @@
   toy.onkeydown=e=>{if(e.code==="Space"||e.key==="Enter"){e.preventDefault();toss();}};
   function picker(id,attribute,choose){document.querySelector(id).onclick=e=>{const b=e.target.closest("button");if(!b)return;for(const opt of b.parentNode.children)opt.setAttribute("aria-pressed",String(opt===b));choose(b.dataset[attribute]);still();};}
   picker("#choices","mood",v=>{mood=v;excited=0;});picker("#colors","color",v=>{backdrop=v;});
-  document.querySelector("#save").onclick=()=>{still();portrait.toBlob(blob=>{if(!blob)return;const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="madar-jelly-"+mood+".png";a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);document.querySelector("#status").textContent="پرتره برای دانلود آماده شد.";});};
+  document.querySelector("#save").onclick=()=>{still();portrait.toBlob(blob=>{if(!blob)return;const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="madar-rezai-"+mood+".png";a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);document.querySelector("#status").textContent="پرتره برای دانلود آماده شد.";});};
   const chapters=new IntersectionObserver(entries=>{
     for(const entry of entries) if(entry.isIntersecting){
       entry.target.classList.add("arrived");chapters.unobserve(entry.target);
