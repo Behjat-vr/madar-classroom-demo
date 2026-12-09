@@ -12,6 +12,11 @@ CREATE TABLE IF NOT EXISTS studio_answers (
  idx INTEGER NOT NULL, answer TEXT NOT NULL, verdict TEXT NOT NULL, feedback TEXT NOT NULL,
  answered_at INTEGER NOT NULL, PRIMARY KEY(release_id,learner,mode,idx)
 );
+CREATE TABLE IF NOT EXISTS studio_reviews (
+ release_id INTEGER NOT NULL, learner TEXT NOT NULL, mode TEXT NOT NULL, idx INTEGER NOT NULL,
+ score INTEGER NOT NULL, verdict TEXT NOT NULL, feedback TEXT NOT NULL, revision INTEGER NOT NULL,
+ PRIMARY KEY(release_id,learner,mode,idx)
+);
 CREATE INDEX IF NOT EXISTS studio_class ON studio_releases(class_id,sequence);
 `, rooms: `CREATE TABLE IF NOT EXISTS studio_rooms (
   id TEXT PRIMARY KEY, teacher_hash TEXT NOT NULL, name TEXT NOT NULL

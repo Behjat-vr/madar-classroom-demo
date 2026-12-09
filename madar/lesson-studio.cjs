@@ -91,6 +91,25 @@ async function studio(db,actor,b,generate) {
 function normalizedAnswer(s){
   return s.normalize("NFKC").trim().toLowerCase().replace(/ي/g,"ی").replace(/ك/g,"ک").replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)%16)).replace(/\s+/g," ");
 }
+const numberWords="صفر یک دو سه چهار پنج شش هفت هشت نه ده یازده دوازده سیزده چهارده پانزده شانزده هفده هجده نوزده بیست".split(" ");
+const countNouns="مهره مداد سیب کتاب توپ نفر دانه گل شکلات سکه".split(" ");
+function equivalentCount(answer,reference,prompt,body){
+  const parse=value=>{
+    const [word,noun,...extra]=normalizedAnswer(value).split(" ");
+    if(extra.length)return null;
+    const number=/^\d{1,12}$/.test(word)?Number(word):numberWords.indexOf(word);
+    return number<0?null:{number,noun};
+  };
+  const expected=parse(reference),given=parse(answer);
+  if(!expected || !given || expected.number!==given.number)return false;
+  if(expected.noun)return given.noun===expected.noun;
+  if(!given.noun)return true;
+  const tokens=normalizedAnswer(prompt+" "+body).split(/[^\p{L}]+/u);
+  const pureAddition=/^(?:[۰-۹٠-٩0-9]+|[آ-ی]+)\s*(?:به اضافه[ٔ‌ ی]*|[+])\s*(?:[۰-۹٠-٩0-9]+|[آ-ی]+)(?:\s+چند(?: است| میشود| می‌شود)?)?[؟?!. ]*$/.test(prompt.trim());
+  return ["تا","عدد"].includes(given.noun) || (countNouns.includes(given.noun) && (pureAddition || tokens.includes(given.noun)));
+}
+const reviewJoin=" LEFT JOIN studio_reviews v USING(release_id,learner,mode,idx) ";
+const finalFields="COALESCE(v.verdict,a.verdict) AS verdict, COALESCE(v.feedback,a.feedback) AS feedback, COALESCE(v.revision,0) AS revision, COALESCE(v.score,CASE a.verdict WHEN 'correct' THEN 20 WHEN 'partial' THEN 10 WHEN 'incorrect' THEN 0 END) AS score";
 async function learning(db,actor,b,generate){
   const {role,owner,classes}=actor, rooms=classes.map(c=>String(c.id));
   if(b.action==="report"){
@@ -98,7 +117,7 @@ async function learning(db,actor,b,generate){
     const ids=role==="parent"?actor.children:rooms;
     if(!ids?.length)return [];
     const scope=(role==="parent"?"a.learner":"r.class_id")+" IN ("+ids.map(()=>"?").join(",")+")";
-    return db.all("SELECT a.*,json_extract(r.content,'$.title') AS title,json_extract(r.content,'$.questions['||a.idx||'].prompt') AS prompt FROM studio_answers a JOIN studio_releases r ON a.release_id=r.sequence WHERE "+scope+(role==="teacher"?" AND r.owner=?":"")+" ORDER BY answered_at DESC",role==="parent"?ids:[...ids,owner]);
+    return db.all("SELECT a.release_id,a.learner,a.name,a.mode,a.idx,a.answer,a.answered_at,"+finalFields+",json_extract(r.content,'$.title') AS title,json_extract(r.content,'$.questions['||a.idx||'].prompt') AS prompt FROM studio_answers a "+reviewJoin+" JOIN studio_releases r ON a.release_id=r.sequence WHERE "+scope+(role==="teacher"?" AND r.owner=?":"")+" ORDER BY answered_at DESC",role==="parent"?ids:[...ids,owner]);
   }
   const [r]=await db.all("SELECT * FROM studio_releases WHERE sequence=?",[b.release]);
   requireValue(r && rooms.includes(r.class_id),"forbidden",403);
@@ -106,11 +125,18 @@ async function learning(db,actor,b,generate){
   if(b.action==="review"){
     requireValue(role==="teacher" && r.owner===owner,"forbidden",403);
     requireValue(["correct","partial","incorrect"].includes(b.verdict));
-    const changed=await db.run("UPDATE studio_answers SET verdict=?,feedback=? WHERE release_id=? AND learner=? AND mode=? AND idx=? AND verdict='review'",[b.verdict,field(b.feedback,500),r.sequence,b.learner,b.mode,b.idx]);
+    const defaultScores={correct:20,partial:10,incorrect:0};
+    const score=b.score??defaultScores[b.verdict],revision=b.revision??0;
+    requireValue(Number.isInteger(score) && score>=0 && score<=20 && Number.isSafeInteger(revision) && revision>=0);
+    const verdict=score===20?"correct":score===0?"incorrect":"partial";
+    const key=[r.sequence,b.learner,b.mode,b.idx],feedback=field(b.feedback,500);
+    const changed=revision===0
+      ? await db.run("INSERT OR IGNORE INTO studio_reviews SELECT release_id,learner,mode,idx,?,?,?,1 FROM studio_answers WHERE release_id=? AND learner=? AND mode=? AND idx=?",[score,verdict,feedback,...key])
+      : await db.run("UPDATE studio_reviews SET score=?,verdict=?,feedback=?,revision=revision+1 WHERE release_id=? AND learner=? AND mode=? AND idx=? AND revision=?",[score,verdict,feedback,...key,revision]);
     requireValue(changed,"changed",409);return {saved:true};
   }
   requireValue(role==="student" && owner,"forbidden",403);
-  const prior=()=>db.all("SELECT mode,idx,answer,verdict,feedback FROM studio_answers WHERE release_id=? AND learner=? ORDER BY idx",[r.sequence,owner]);
+  const prior=()=>db.all("SELECT a.mode,a.idx,a.answer,"+finalFields+" FROM studio_answers a "+reviewJoin+" WHERE a.release_id=? AND a.learner=? ORDER BY a.idx",[r.sequence,owner]);
   const tasks=lesson.questions.flatMap((q,idx)=> (lesson.questions.length===1?["practice","homework"]:[idx<Math.ceil(lesson.questions.length/2)?"practice":"homework"]).map(mode=>({idx,mode,prompt:q.prompt})));
   if(b.action==="teach"){
     let text=lesson.body;
@@ -121,7 +147,7 @@ async function learning(db,actor,b,generate){
   const answer=field(b.answer,1200),q=lesson.questions[b.idx];
   if(!(await prior()).some(a=>a.mode===b.mode && a.idx===b.idx)){
     let verdict="review",feedback="پاسخت ذخیره شد و معلم آن را بررسی می‌کند.";
-    if(normalizedAnswer(answer)===normalizedAnswer(q.answer)){verdict="correct";feedback="آفرین! پاسخت با پاسخ درس هم‌خوان است.";}
+    if(normalizedAnswer(answer)===normalizedAnswer(q.answer) || equivalentCount(answer,q.answer,q.prompt,lesson.body)){verdict="correct";feedback="آفرین! پاسخت با پاسخ درس هم‌خوان است.";}
     else try{
       const v=await generate("grade","",{question:q.prompt,reference:q.answer,answer});
       if(["correct","partial","incorrect"].includes(v.verdict)){feedback=field(v.feedback,500);verdict=v.verdict;}
