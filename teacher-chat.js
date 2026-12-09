@@ -59,6 +59,12 @@
   let retryUntil = 0;
   let retryTimer;
   let queued = null;
+  const workArea = element("div");
+  card.insertBefore(workArea,form);
+  const work = mountTeacherWork(workArea,text => {
+    message("assistant",text);
+    history = [...history,{role:"assistant",text}].slice(-12);
+  },() => {selectedBoard = null; boardNote.hidden = true;});
   function message(who,text) {
     const row = element("div");
     row.className = "talk-row " + who;
@@ -67,9 +73,14 @@
     log.scrollTop = log.scrollHeight;
     return row;
   }
+  function updateSend() {
+    const text = field.value.trim();
+    send.disabled = field.readOnly || (Date.now() < retryUntil && !work.accepts(text) && !work.localRequest(text));
+  }
   function controls() {
-    field.readOnly = isStatic || independent || !!active;
-    send.disabled = field.readOnly || Date.now() < retryUntil;
+    field.readOnly = independent || !!active;
+    updateSend();
+    work.setLocked(independent || !!active);
   }
   function countdown() {
     clearTimeout(retryTimer);
@@ -99,6 +110,7 @@
       selectedBoard = availableBoard;
       boardNote.hidden = !selectedBoard;
       boardNote.textContent = selectedBoard ? "روی تخته • " + selectedBoard.description : "";
+      work.showBoard(!!selectedBoard);
     }
     card.hidden = !chat;
     practice.hidden = chat;
@@ -117,14 +129,28 @@
   });
   talk.onclick = () => mode(true);
   train.onclick = () => mode(false);
-  message("assistant","سلام، من ژلی‌ام. امروز توی ریاضی به چی فکر می‌کردی؟ می‌تونی خودِ مسئله رو بگی یا بگی کجاش برات عجیب بود.");
+  message("assistant","سلام، من ژلی‌ام. دوست داری روی کدوم قسمت از کسرها با هم کار کنیم؟ می‌تونی سؤالت رو بپرسی یا ازم تمرین و تکلیف بخوای.");
   mode(!isStatic);
   if (isStatic) status.textContent = "این دمو تمرین و سنجش دارد. برای صحبت با ژلی نسخهٔ سروری مدرسه را باز کن.";
   controls();
 
   async function submit(text,canRetry = true) {
-    if (!text || active || independent || isStatic || Date.now() < retryUntil) return;
-    const board = selectedBoard;
+    if (!text || active || independent) return;
+    const localRequest = work.localRequest(text,selectedBoard?.skill);
+    const useLocalRequest = localRequest && (isStatic || !history.length || Date.now() < retryUntil || /تحویل/.test(text));
+    if (useLocalRequest || work.accepts(text)) {
+      cancelRetry();
+      message("user",text);
+      history = [...history,{role:"user",text}].slice(-12);
+      field.value = ""; status.textContent = "";
+      if (useLocalRequest) await localRequest();
+      else await work.handle(text);
+      return;
+    }
+    if (isStatic) { status.textContent = "برای تمرین یا تکلیف، موضوع و دکمهٔ آن را انتخاب کن."; return; }
+    if (Date.now() < retryUntil) return;
+    const externalBoard = selectedBoard;
+    const board = externalBoard || work.board();
     const controller = new AbortController();
     active = controller;
     const timeout = setTimeout(() => controller.abort(),23000);
@@ -133,8 +159,8 @@
     let delivered = false;
     status.textContent = "ژلی دارد به حرفت فکر می‌کند…";
     try {
-      const body = {text,history};
-      if (board) body.practice = {skill:board.skill,round:board.round};
+      const body = {text,history,activities:true};
+      if (board) body.practice = {skill:board.skill,round:board.round,phase:board.phase};
       const response = await fetch(endpoint,{
         method:"POST", headers:{"Content-Type":"application/json"},
         signal:controller.signal, body:JSON.stringify(body),
@@ -143,6 +169,12 @@
       const data = await response.json();
       controller.signal.throwIfAborted();
       if (!response.ok || !data.reply?.text) {
+        if (localRequest && data.error === "conversation-unavailable") {
+          work.setLocked(false);
+          await localRequest();
+          delivered = true; field.value = ""; status.textContent = "";
+          return;
+        }
         const delay = Number(data.retryIn) || (data.reason === "provider-503" ? 3 : 0);
         if (delay > 0) {
           retryUntil = Date.now() + delay * 1000;
@@ -163,7 +195,13 @@
       message("assistant",data.reply.text);
       delivered = true;
       if (field.value.trim() === text) field.value = "";
-      if (board && data.source === "model") section.dispatchEvent(new CustomEvent("teacher-guidance",{detail:board}));
+      if (data.reply.activity) {
+        work.setLocked(false);
+        await work.task(data.reply.activity.kind,data.reply.activity.skill);
+      } else if (board && data.source === "model") {
+        if (externalBoard) section.dispatchEvent(new CustomEvent("teacher-guidance",{detail:externalBoard}));
+        else await work.guidance(board);
+      }
       status.textContent = "";
     } catch {
       status.textContent = "پاسخ به دستت نرسید. پیامت در کادر مانده و می‌توانی دوباره بفرستی.";
@@ -176,7 +214,7 @@
     }
   }
   form.onsubmit = e => { e.preventDefault(); submit(field.value.trim()); };
-  field.addEventListener("input",cancelRetry);
+  field.addEventListener("input",() => {cancelRetry();updateSend();});
   field.onkeydown = e => {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
       e.preventDefault();

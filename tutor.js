@@ -80,6 +80,7 @@
     content.replaceChildren(card);
     const a = state.assignment;
     if (!a) {
+      card.classList.add("session-homework-empty");
       const title = state.submissions.length ? "تکلیف جدیدی نداری" : "هنوز تکلیف نداری";
       card.append(node("h2",title),node("p","سنجش پایانی را در جلسهٔ خصوصی انجام بده تا ژلی تمرین بعدی را برایت انتخاب کند."),link("رفتن به جلسهٔ ژلی","tutor","primary"));
     } else {

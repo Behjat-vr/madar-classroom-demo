@@ -196,6 +196,6 @@ const tutorEngine = (() => {
     }
     return answer(s,v);
   }
-  return {initial,restore,question,topic,say,command,skills,labels,modes,classwork,completeClasswork,labState,describeQuestion,readAnswer};
+  return {initial,restore,question,topic,say,command,skills,labels,modes,classwork,completeClasswork,labState,describeQuestion,readAnswer,newAssignment};
 })();
 if (typeof module === "object" && module.exports) module.exports = tutorEngine;
