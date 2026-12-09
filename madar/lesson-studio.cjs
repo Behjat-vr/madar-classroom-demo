@@ -1,0 +1,98 @@
+"use strict";
+function requireValue(ok,code="invalid",status=400) {
+  if (!ok) throw Object.assign(Error(code),{status});
+}
+function field(value,max) {
+  requireValue(typeof value==="string" && value.trim() && value.trim().length<=max);
+  return value.trim();
+}
+function id(value) {
+  requireValue(typeof value==="string" && /^[a-zA-Z0-9-]{1,64}$/.test(value));
+  return value;
+}
+function validate(kind,data) {
+  requireValue(data && typeof data==="object");
+  if (kind==="question") return {prompt:field(data.prompt,550),answer:field(data.answer,550)};
+  requireValue(kind==="lesson");
+  const refs=data.questions || [];
+  requireValue(Array.isArray(refs) && refs.length<=20 && new Set(refs).size===refs.length);
+  return {title:field(data.title,120),goal:field(data.goal,350),body:field(data.body,3000),questions:refs.map(id)};
+}
+async function studio(db,actor,b,generate) {
+  const {role,owner,classes}=actor;
+  const rooms=classes.map(c=>String(c.id));
+  const classId=String(b.classId);
+  if (role==="student") {
+    requireValue(b.action==="list","forbidden",403);
+    if(!rooms.length)return {role,classes,lessons:[]};
+    const rows=await db.all("SELECT class_id,owner,lesson,content,approved_at FROM studio_releases WHERE sequence IN (SELECT MAX(sequence) FROM studio_releases WHERE class_id IN ("+rooms.map(()=>"?").join(",")+") GROUP BY class_id,owner,lesson) ORDER BY sequence DESC",rooms);
+    return {role,classes,lessons:rows.map(r=>{
+      const s=JSON.parse(r.content);
+      return {classId:r.class_id,title:s.title,goal:s.goal,body:s.body,questions:s.questions.map(q=>q.prompt),approvedAt:r.approved_at};
+    })};
+  }
+  requireValue(role==="teacher","forbidden",403);
+  if(b.action==="list") {
+    const rows=await db.all("SELECT id,kind,rev,content FROM studio_items WHERE owner=? ORDER BY rowid DESC",[owner]);
+    const published=await db.all("SELECT class_id,lesson,MAX(approved_at) AS time FROM studio_releases WHERE owner=? GROUP BY class_id,lesson",[owner]);
+    return {role,classes,items:rows.map(r=>({...JSON.parse(r.content),id:r.id,kind:r.kind,rev:r.rev})),published};
+  }
+  if(b.action==="assist") {
+    requireValue(["lesson","question"].includes(b.kind));
+    const instruction=field(b.instruction,600);
+    const current=b.current || {};
+    const keys=b.kind==="lesson"?["title","goal","body"]:["prompt","answer"];
+    const draft=Object.fromEntries(keys.map(k=>[k,String(current[k] || "").slice(0,3000)]));
+    const suggestion=await generate(b.kind,instruction,draft);
+    return {proposal:validate(b.kind,{...suggestion,questions:[]})};
+  }
+  if(b.action==="save") {
+    const item=id(b.id), content=validate(b.kind,b.content);
+    requireValue(Number.isSafeInteger(b.rev) && b.rev>=0);
+    if(b.kind==="lesson" && content.questions.length) {
+      const owned=await db.all("SELECT id FROM studio_items WHERE owner=? AND kind='question'",[owner]);
+      requireValue(content.questions.every(q=>owned.some(r=>r.id===q)));
+    }
+    const changed=b.rev===0
+      ? await db.run("INSERT OR IGNORE INTO studio_items VALUES(?,?,?,1,?)",[owner,item,b.kind,JSON.stringify(content)])
+      : await db.run("UPDATE studio_items SET content=?,rev=rev+1 WHERE owner=? AND id=? AND kind=? AND rev=?",[JSON.stringify(content),owner,item,b.kind,b.rev]);
+    requireValue(changed,"changed",409);
+    return {id:item,rev:b.rev+1};
+  }
+  requireValue(["preview","publish"].includes(b.action));
+  requireValue(rooms.includes(classId),"forbidden",403);
+  const items=await db.all("SELECT id,kind,rev,content FROM studio_items WHERE owner=?",[owner]);
+  const lesson=items.find(r=>r.id===id(b.id) && r.kind==="lesson");
+  requireValue(lesson,"missing",404);
+  const data=JSON.parse(lesson.content);
+  requireValue(data.questions.length,"questions-needed");
+  const deps=[{id:lesson.id,rev:lesson.rev}];
+  const questions=data.questions.map(q=>{
+    const row=items.find(r=>r.kind==="question" && r.id===q);
+    requireValue(row,"changed",409);
+    deps.push({id:q,rev:row.rev});
+    return JSON.parse(row.content);
+  });
+  const snapshot={...data,questions},signature=JSON.stringify(deps);
+  if(b.action==="preview")return {snapshot,signature};
+  requireValue(b.approved===true && b.signature===signature,"changed",409);
+  const changed=await db.run(`INSERT OR IGNORE INTO studio_releases(class_id,owner,lesson,signature,content,approved_at)
+    SELECT ?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM json_each(?) d WHERE NOT EXISTS
+    (SELECT 1 FROM studio_items i WHERE i.owner=? AND i.id=json_extract(d.value,'$.id') AND i.rev=json_extract(d.value,'$.rev')))`,
+    [classId,owner,lesson.id,signature,JSON.stringify(snapshot),Date.now(),signature,owner]);
+  if(!changed){
+    const same=await db.all("SELECT sequence FROM studio_releases WHERE class_id=? AND owner=? AND lesson=? AND signature=?",[classId,owner,lesson.id,signature]);
+    requireValue(same.length,"changed",409);
+  }
+  return {published:true};
+}
+function aiMessages(kind,instruction,current) {
+  const shape=kind==="lesson" ? '{"title":"عنوان","goal":"هدف یادگیری","body":"توضیح درس و یک مثال"}' : '{"prompt":"صورت یک سؤال قابل حل","answer":"پاسخ مرجع همراه دلیل کوتاه"}';
+  return [{role:"system",content:"تو ژلی، دستیار طراحی درس برای معلم فارسی‌زبان هستی. پیش‌نویس مناسب سن بساز یا طبق درخواست ویرایش کن. فقط یک JSON مطابق "+shape+" بنویس. متن کوتاه و دقیق باشد. /no_think"},
+    {role:"user",content:JSON.stringify({instruction,current})}];
+}
+function decodeProposal(raw) {
+  try{return JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi,""));}
+  catch{throw Object.assign(Error("generation-failed"),{status:502});}
+}
+module.exports={studio,aiMessages,decodeProposal,requireValue,field};

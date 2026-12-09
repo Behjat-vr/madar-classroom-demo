@@ -1,0 +1,69 @@
+import schema from "../studio-schema.cjs";
+import studioKit from "../lesson-studio.cjs";
+const {studio,aiMessages,decodeProposal,requireValue,field}=studioKit;
+
+async function digest(key) {
+  const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(key));
+  return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
+}
+const uuid=/^[a-f0-9-]{36}$/;
+export function hostedStudio(request,env,b,json) {
+  if (!b || typeof b!=="object") return json({error:"invalid"},400);
+  const token=request.headers.get("Authorization")?.replace(/^Bearer /,"") || "";
+  const workspace=b.action==="create-workspace" ? crypto.randomUUID() : String(b.invite || token).split(".")[0];
+  if (!uuid.test(workspace)) return json({error:"session"},401);
+  const stub=env.STUDIO.get(env.STUDIO.idFromName(workspace));
+  return stub.fetch("https://studio.internal/",{method:"POST",body:JSON.stringify({b,token,workspace,ip:request.headers.get("CF-Connecting-IP")})}).then(async r=>json(await r.json(),r.status));
+}
+export class LessonStudio {
+  constructor(ctx,env) {
+    this.env=env;
+    const sql=ctx.storage.sql;
+    sql.exec(schema.content);sql.exec(schema.rooms);
+    this.db={all:(q,v)=>sql.exec(q,...v).toArray(),run:(q,v)=>sql.exec(q,...v).rowsWritten};
+  }
+  async fetch(request) {
+    const {b,token,workspace,ip}=await request.json();
+    const env=this.env,db=this.db;
+    const json=(data,status=200)=>Response.json(data,{status});
+    try {
+      async function limited() {
+        const rate=await env.CHAT_LIMIT.limit({key:"studio:"+ip});
+        requireValue(rate.success,"rate",429);
+      }
+      const owner=await digest(token);
+      async function room(hash,name) {
+        const roomId=workspace+"."+crypto.randomUUID();
+        await db.run("INSERT INTO studio_rooms(id,teacher_hash,name) VALUES(?,?,?)",[roomId,hash,field(name,90)]);
+        return roomId;
+      }
+      if(b.action==="create-workspace") {
+        await limited();
+        const secret=workspace+"."+crypto.randomUUID()+crypto.randomUUID();
+        await room(await digest(secret),b.name);
+        return json({secret});
+      }
+      const classes=token ? await db.all("SELECT id,name FROM studio_rooms WHERE teacher_hash=? ORDER BY rowid",[owner]) : [];
+      let actor={role:"teacher",owner,classes};
+      if (!classes.length) {
+        requireValue(typeof b.invite==="string" && b.invite.length===73,"session",401);
+        const rooms=await db.all("SELECT id,name FROM studio_rooms WHERE id=?",[b.invite]);
+        requireValue(rooms.length,"session",401);
+        actor={role:"student",classes:rooms};
+      }
+      if(b.action==="add-class") {
+        requireValue(actor.role==="teacher","forbidden",403); await limited();
+        requireValue(classes.length<40);
+        return json({id:await room(owner,b.name)});
+      }
+      const result=await studio(db,actor,b,async(kind,instruction,current)=>{
+        await limited();
+        let reply;
+        try{reply=await env.AI.run("@cf/qwen/qwen3.8-27b",{messages:aiMessages(kind,instruction,current),max_tokens:1500,temperature:0.35,chat_template_kwargs:{enable_thinking:false}});}
+        catch{throw Object.assign(Error("generation-failed"),{status:503});}
+        return decodeProposal(reply.choices?.[0]?.message?.content ?? reply.response);
+      });
+      return json(result);
+    } catch(e) {return json({error:e.status ? e.message : "studio-unavailable"},e.status || 503);}
+  }
+}

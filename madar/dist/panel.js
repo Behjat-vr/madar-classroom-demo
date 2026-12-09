@@ -266,6 +266,10 @@
     el("school-title").textContent="پنل "+roles[user.role];
     el("school-subtitle").textContent=user.name;
     const options=[...views[user.role],["intake","گفت‌وگو با ژلی",greeting],["security","رمز و حساب",security]];
+    if (["teacher","student"].includes(user.role)) options.push(["studio","درس‌های کلاس",()=>{
+      const link=node("a",user.role==="teacher"?"ساخت، بازبینی و انتشار درس":"خواندن درس‌های منتشرشده");link.href="lesson-studio.html";
+      return box("درس‌های کلاس",link);
+    }]);
     if(user.role!=="admin") options.push(["reference","کارگاه کسرها",()=>{
       const link=node("a","ورود به کارگاه جمع کسرها ←");link.href="reference.html";
       const section=box("شواهد کارگاه",link);

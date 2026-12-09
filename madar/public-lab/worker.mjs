@@ -1,3 +1,5 @@
+export {LessonStudio} from "./studio.mjs";
+import {hostedStudio} from "./studio.mjs";
 import tutor from "../conversation.cjs";
 
 const origin = "https://behjat-vr.github.io";
@@ -6,7 +8,7 @@ const maxBytes = 96 * 1024;
 const headers = {
   "Access-Control-Allow-Origin": origin,
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization",
   "Cache-Control": "no-store",
   "X-Content-Type-Options": "nosniff",
   Vary: "Origin"
@@ -38,13 +40,15 @@ async function readBody(request) {
 
 export default {
   async fetch(request,env) {
-    if (new URL(request.url).pathname !== "/api/tutor/conversation") return json({error:"missing"},404);
+    const route=new URL(request.url).pathname;
+    if (!["/api/tutor/conversation","/api/studio"].includes(route)) return json({error:"missing"},404);
     if (request.headers.get("Origin") !== origin) return json({error:"origin"},403);
     if (request.method === "OPTIONS") return new Response(null,{status:204,headers});
     if (request.method !== "POST") return json({error:"method"},405);
     if (!/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type") || "")) return json({error:"content-type"},415);
 
     const body = await readBody(request);
+    if (route==="/api/studio") return hostedStudio(request,env,body,json);
     const text = tutor.childText(body?.text);
     if (!text) return json({error:"invalid-request"},400);
     const board = tutor.boardPrompt(body.practice);
