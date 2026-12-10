@@ -14,3 +14,15 @@
 .talk-row{background:var(--wisteria-blue-shade-70);color:var(--wisteria-blue-tint-100);justify-self:end;border-radius:17px 17px 17px 4px;text-align:start}.talk-row.user{background:var(--bright-lavender-shade-30);color:var(--wisteria-blue-tint-100);justify-self:start;border-radius:17px 17px 4px 17px}.talk-row time{display:block;text-align:end;font-size:11px;color:var(--bright-lavender-tint-60)}
 .talk-card form{background:var(--wisteria-blue-shade-80);border-color:var(--wisteria-blue-shade-60)}.talk-card form label{color:var(--bright-lavender-tint-70)}.talk-card textarea{background:var(--wisteria-blue-shade-70);color:white;border-color:var(--bright-lavender-shade-50);border-radius:18px}.talk-card textarea::placeholder{color:var(--bright-lavender-tint-40)}.talk-card .teacher-work-sheet{color:var(--wisteria-blue-shade-70)}
 .rez-dialog{direction:rtl;text-align:center;background:var(--wisteria-blue-shade-80);color:var(--wisteria-blue-tint-100);border:1px solid var(--wisteria-blue-shade-60);border-radius:26px;padding:26px;width:min(355px,90vw);max-height:85vh;overflow:auto;font:inherit}.rez-dialog::backdrop{background:color-mix(in srgb,var(--wisteria-blue-shade-90) 72%,transparent)}.rez-dialog .rez-avatar{width:88px;height:88px;font-size:56px}.rez-dialog h2,.rez-dialog h3,.rez-dialog p{color:inherit}.rez-dialog button{font:inherit;padding:8px 15px;margin:4px;cursor:pointer}.rez-dialog small{color:var(--bright-lavender-tint-30)}
+.school-inbox{padding:clamp(12px,3vw,24px);text-align:start}
+.school-inbox h3,.school-inbox p{color:inherit;margin-block:8px}
+.school-inbox>small,.school-inbox .inbox-rows small{display:block;color:var(--bright-lavender-tint-60)}
+.school-inbox input{box-sizing:border-box;width:100%;margin-block:8px 12px;padding:10px;border-radius:12px;font:inherit}
+.inbox-rows{display:grid;gap:5px}
+.inbox-rows button{display:flex;align-items:center;gap:12px;text-align:start;min-width:0}
+.inbox-rows button>span:last-child{min-width:0}
+.inbox-rows small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.inbox-avatar{width:42px;height:42px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--wisteria-blue-shade-60)}
+.school-inbox .rez-header{border-radius:12px;flex-wrap:wrap}
+.school-inbox .talk-log{margin-block:8px;border-radius:12px}
+.rez-header{flex-wrap:wrap}

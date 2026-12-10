@@ -108,6 +108,8 @@
   card.append(header,boardNote,log,form);
   section.append(element("h2","با استاد رضایی حرف بزن"),switcher,card);
 
+  const inbox = mountSchoolInbox({ section, card, header, element, button, openTutor: () => mode(true) });
+
   let history = [];
   let active = null;
   let independent = false;
@@ -171,6 +173,7 @@
       boardNote.textContent = selectedBoard ? "روی تخته • " + selectedBoard.description : "";
       work.showBoard(!!selectedBoard);
     }
+    inbox.hidden = true;
     card.hidden = !chat;
     practice.hidden = chat;
     talk.setAttribute("aria-pressed",String(chat));
