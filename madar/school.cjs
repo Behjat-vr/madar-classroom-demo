@@ -66,6 +66,15 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
     catch(error){db.exec("ROLLBACK");throw error;}
   },all:(q,v)=>sql(q).all(...v),run:(q,v)=>sql(q).run(...v).changes};
   const reference = require("./reference-store.cjs").referenceStore(db);
+  const messenger = require("./messenger.cjs").createMessenger(db);
+  const messengerRates = new Map();
+  const checkMessengerRate = userId => {
+    const now = Date.now();
+    const list = (messengerRates.get(userId) || []).filter(t => t >= now - 60_000);
+    need(list.length < 30,"rate",429);
+    list.push(now);
+    messengerRates.set(userId,list);
+  };
   const pendingGuidance=new Map();
   if (!sql("SELECT id FROM users WHERE role='admin'").get()) {
     const boot = path.join(stateDir,"admin-first-login.txt");
@@ -133,11 +142,20 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
         need(sql("SELECT id FROM classes WHERE id=?").get(b.classId) && sql(activeUser).get(b.student)?.role === "student");
         sql("INSERT OR IGNORE INTO enrollment VALUES(?,?)").run(b.classId,b.student);
       },
+      "unenroll": b => {
+        sql("DELETE FROM enrollment WHERE class_id=? AND student_id=?").run(b.classId,b.student);
+      },
       "link-parent": b => {
         need(sql(activeUser).get(b.parent)?.role === "parent" && sql(activeUser).get(b.student)?.role === "student");
         sql("INSERT OR IGNORE INTO family VALUES(?,?)").run(b.parent,b.student);
+        if (typeof b.relation === "string" && b.relation.trim()) {
+          sql("INSERT OR REPLACE INTO family_relations(parent_id,student_id,relation) VALUES(?,?,?)").run(b.parent,b.student,label(b.relation,30));
+        }
       },
-      "unlink-parent": b => { sql("DELETE FROM family WHERE parent_id=? AND student_id=?").run(b.parent,b.student); },
+      "unlink-parent": b => {
+        sql("DELETE FROM family WHERE parent_id=? AND student_id=?").run(b.parent,b.student);
+        sql("DELETE FROM family_relations WHERE parent_id=? AND student_id=?").run(b.parent,b.student);
+      },
       "set-active": b => {
         const user = sql("SELECT role FROM users WHERE id=?").get(b.id);
         need(user && user.role !== "admin" && typeof b.active === "boolean");
@@ -332,6 +350,33 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
           : sql("UPDATE invites SET expires_at=? WHERE id=? AND created_by=? AND used_at IS NULL").run(now,body.id,user.id);
         need(resRevoke.changes === 1,"invalid-invite",404);
         return json(res,200,{ok:true});
+      }
+      if (route === "messenger/threads" && get) {
+        return json(res,200,messenger.listThreads(user));
+      }
+      if (route.startsWith("messenger/threads/")) {
+        const rest = route.slice("messenger/threads/".length);
+        const slash = rest.lastIndexOf("/");
+        need(slash > 0,"invalid",404);
+        let threadId;
+        try { threadId = decodeURIComponent(rest.slice(0,slash)); } catch { need(false,"invalid",400); }
+        const sub = rest.slice(slash + 1);
+        if (sub === "messages" && get) {
+          return json(res,200,messenger.getMessages(user,threadId,{
+            before:url.searchParams.get("before"),
+            after:url.searchParams.get("after"),
+            limit:url.searchParams.get("limit")
+          }));
+        }
+        if (sub === "messages" && post) {
+          checkMessengerRate(user.id);
+          const result = messenger.postMessage(user,threadId,body);
+          return json(res,result.created ? 201 : 200,{message:result.message,deduplicated:!result.created});
+        }
+        if (sub === "read" && post) {
+          return json(res,200,messenger.markRead(user,threadId,body));
+        }
+        need(false,"invalid",404);
       }
       if (route === "agent-tools" && get) {
         const {listToolsForRole} = require("./agent-tools.cjs");
