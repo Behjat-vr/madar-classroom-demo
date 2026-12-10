@@ -141,8 +141,12 @@
 
 ---
 
-## ۵. توسعهٔ بعدی (خارج از فاز ۱)
-- پیوست فایل/تصویر امن با اسکن نوع و سقف حجم
-- پاسخ به پیام مشخص (`replyToMessageId`) و ویرایش/حذف پیام با تاریخچه
-- اعلان‌های لحظه‌ای (WebSocket / SSE / Push)
-- تماس صوتی/تصویری انسانی تحت نظارت مدرسه
+## ۵. قابلیت‌های فاز ۲ (پیاده‌سازی‌شده در `feat/school-messenger-phase2`)
+
+- **پاسخ به پیام مشخص:** ارسال `replyToMessageId` اختیاری در `POST /api/school/messenger/threads/:id/messages` (باید به همان رشته تعلق داشته باشد؛ وگرنه `400 invalid-reply`).
+- **پیوست فایل/تصویر امن:** ارسال `attachment: {filename, mime, dataBase64}` در `POST .../messages` (فقط `image/png`, `image/jpeg`, `image/webp`, `application/pdf`، حداکثر ۲۵۶ کیلوبایت، با بررسی `magic bytes` — بدون SVG/HTML). دانلود از `GET /api/school/messenger/attachments/:attachmentId` با بررسی مجدد نشست و عضویت زنده در رشته (`X-Content-Type-Options: nosniff`).
+- **ویرایش و حذف نرم با تاریخچه:**
+  - `POST /api/school/messenger/threads/:id/messages/:msgId/edit` با `{"text":"..."}` (فقط فرستندهٔ اصلی؛ ذخیرهٔ متن قبلی در `messenger_edits`؛ خطای `409 deleted` روی پیام حذف‌شده).
+  - `POST /api/school/messenger/threads/:id/messages/:msgId/delete` (فرستندهٔ اصلی، مدیر یا معلم مسئول گروه/کانال کلاس).
+- **اعلان لحظه‌ای (SSE):** `GET /api/school/messenger/events` (`text/event-stream`)؛ رویدادهای `message`, `edit`, `delete`, `call` را فقط به کاربران مجاز فعلی همان رشته تحویل می‌دهد.
+- **تماس انسانی تحت نظارت:** `POST /api/school/messenger/threads/:id/call` با `{"action":"start"|"accept"|"end","callId?":"..."}` فقط در رشته‌های `family` و `teacher` (ممنوع در `channel` با `403`) همراه با ثبت سوابق در `messenger_calls`.

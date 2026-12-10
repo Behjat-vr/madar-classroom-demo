@@ -66,7 +66,7 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
     catch(error){db.exec("ROLLBACK");throw error;}
   },all:(q,v)=>sql(q).all(...v),run:(q,v)=>sql(q).run(...v).changes};
   const reference = require("./reference-store.cjs").referenceStore(db);
-  const messenger = require("./messenger.cjs").createMessenger(db);
+  const messenger = require("./messenger.cjs").createMessenger(db,{stateDir});
   const messengerRates = new Map();
   const checkMessengerRate = userId => {
     const now = Date.now();
@@ -225,7 +225,10 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
       const route = url.pathname.slice("/api/school/".length);
       let body;
       if (post) {
-        body = await bodyFrom(req,["studio","agent-tools"].includes(route) ? 32768 : 12000);
+        const limitBytes = route.startsWith("messenger/threads/") && route.endsWith("/messages")
+          ? 420 * 1024
+          : (["studio","agent-tools"].includes(route) ? 32768 : 12000);
+        body = await bodyFrom(req,limitBytes);
         need(body && typeof body === "object" && !Array.isArray(body));
       }
       if (route === "login" && post) {
@@ -351,11 +354,51 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
         need(resRevoke.changes === 1,"invalid-invite",404);
         return json(res,200,{ok:true});
       }
+      if (route === "messenger/events" && get) {
+        res.writeHead(200,{
+          "Content-Type":"text/event-stream; charset=utf-8",
+          "Cache-Control":"no-cache, no-store",
+          Connection:"keep-alive"
+        });
+        res.write(": connected\n\n");
+        const unsubscribe = messenger.subscribeEvents(user,(eventName,payload) => {
+          if (!res.writableEnded) res.write("event: " + eventName + "\ndata: " + JSON.stringify(payload) + "\n\n");
+        });
+        const keepalive = setInterval(() => {
+          if (!res.writableEnded) res.write(": keepalive\n\n");
+        },25_000);
+        req.on("close",() => {
+          clearInterval(keepalive);
+          unsubscribe();
+        });
+        return;
+      }
+      if (route.startsWith("messenger/attachments/") && get) {
+        let attId;
+        try { attId = decodeURIComponent(route.slice("messenger/attachments/".length)); } catch { need(false,"invalid",400); }
+        const file = messenger.getAttachment(user,attId);
+        res.writeHead(200,{
+          "Content-Type":file.mime,
+          "Content-Length":file.size,
+          "X-Content-Type-Options":"nosniff",
+          "Content-Disposition":`attachment; filename="${file.filename.replace(/"/g,"")}"`,
+          "Cache-Control":"private, no-store"
+        });
+        return res.end(file.buffer);
+      }
       if (route === "messenger/threads" && get) {
         return json(res,200,messenger.listThreads(user));
       }
       if (route.startsWith("messenger/threads/")) {
         const rest = route.slice("messenger/threads/".length);
+        const editMatch = /^([^/]+)\/messages\/(\d+)\/(edit|delete)$/.exec(rest);
+        if (editMatch && post) {
+          let threadId;
+          try { threadId = decodeURIComponent(editMatch[1]); } catch { need(false,"invalid",400); }
+          const msgId = Number(editMatch[2]);
+          if (editMatch[3] === "edit") return json(res,200,messenger.editMessage(user,threadId,msgId,body));
+          return json(res,200,messenger.deleteMessage(user,threadId,msgId));
+        }
         const slash = rest.lastIndexOf("/");
         need(slash > 0,"invalid",404);
         let threadId;
@@ -375,6 +418,9 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
         }
         if (sub === "read" && post) {
           return json(res,200,messenger.markRead(user,threadId,body));
+        }
+        if (sub === "call" && post) {
+          return json(res,200,messenger.handleCall(user,threadId,body));
         }
         need(false,"invalid",404);
       }
