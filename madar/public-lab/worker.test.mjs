@@ -149,6 +149,15 @@ test("public studio Durable Object runs prepare-pack and publish-pack and forwar
   const pJournal = await (await callDO({action:"call-tool",tool:"get_pedagogical_journal",args:{}},member.parent)).json();
   assert.ok(pJournal.notes.some(n => n.kind === "family-tip"));
 
+  // بررسی Time-on-Task، آمار یادگیری و نمای ۷ روزه کلاس روی Durable Object
+  const logged = await (await callDO({action:"call-tool",tool:"log_learning_time",args:{classId,activity:"practice",durationSec:900,sessionId:"do-s1"}},member.student)).json();
+  assert.equal(logged.recorded,true);
+  assert.equal(logged.weekMinutes,15);
+  const doStats = await (await callDO({action:"call-tool",tool:"get_learning_stats",args:{days:7}},member.parent)).json();
+  assert.equal(doStats.totalMinutes,15);
+  const doSnap = await (await callDO({action:"call-tool",tool:"get_class_snapshot",args:{classId,days:7}},teacherToken)).json();
+  assert.equal(doSnap.overview.totalMinutes,15);
+
   // بررسی مسیر /api/tutor/conversation روی Worker با توکن معلم (اجرای ابزار بدون مصرف سهمیهٔ AI)
   let aiCalled = false;
   const workerEnv = {

@@ -4,6 +4,7 @@ const {randomBytes, scryptSync, timingSafeEqual, createHash} = require("node:cry
 const fs = require("node:fs");
 const path = require("node:path");
 const tutor = require("./dist/tutor-engine.js");
+const analytics = require("./analytics.cjs");
 const day = 86_400_000;
 const roles = ["admin","teacher","parent","student"];
 const encode = value => createHash("sha256").update(value).digest("hex");
@@ -332,6 +333,130 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
           : sql("UPDATE invites SET expires_at=? WHERE id=? AND created_by=? AND used_at IS NULL").run(now,body.id,user.id);
         need(resRevoke.changes === 1,"invalid-invite",404);
         return json(res,200,{ok:true});
+      }
+      if (route === "analytics/time" && post) {
+        const resTime = await analytics.recordLearningTime(studioDB,studioActorFor(user),body);
+        return json(res,resTime.recorded ? 201 : 200,resTime);
+      }
+      if (route === "analytics/goal" && post) {
+        if (user.role === "teacher") {
+          const sid = Number(body.learner);
+          need(Number.isSafeInteger(sid) && sid > 0,"invalid",400);
+          const owned = sql("SELECT 1 FROM enrollment e JOIN classes c ON c.id=e.class_id WHERE e.student_id=? AND c.teacher_id=?").get(sid,user.id);
+          need(owned,"forbidden",403);
+        }
+        return json(res,200,await analytics.setWeeklyGoal(studioDB,studioActorFor(user),body));
+      }
+      if (route === "analytics/student" && get) {
+        const learnerParam = url.searchParams.get("learner");
+        const daysParam = url.searchParams.get("days");
+        if (user.role === "teacher") {
+          const sid = Number(learnerParam);
+          need(Number.isSafeInteger(sid) && sid > 0,"invalid",400);
+          const owned = sql("SELECT 1 FROM enrollment e JOIN classes c ON c.id=e.class_id WHERE e.student_id=? AND c.teacher_id=?").get(sid,user.id);
+          need(owned,"forbidden",403);
+        }
+        return json(res,200,await analytics.getStudentLearningStats(studioDB,studioActorFor(user),{
+          ...(learnerParam ? {learner:learnerParam} : {}),
+          ...(daysParam ? {days:Number(daysParam)} : {})
+        }));
+      }
+      if (route === "analytics/class-snapshot" && get) {
+        need(user.role === "teacher" || user.role === "admin","forbidden",403);
+        const cidParam = url.searchParams.get("classId");
+        const daysParam = url.searchParams.get("days");
+        const actor = studioActorFor(user);
+        const targetClassId = cidParam ? Number(cidParam) : (actor.classes.length === 1 ? actor.classes[0].id : NaN);
+        need(Number.isSafeInteger(targetClassId) && targetClassId > 0,"invalid",400);
+        if (user.role === "teacher") {
+          need(sql("SELECT 1 FROM classes WHERE id=? AND teacher_id=?").get(targetClassId,user.id),"forbidden",403);
+        } else {
+          need(sql("SELECT 1 FROM classes WHERE id=?").get(targetClassId),"missing",404);
+        }
+        const roster = sql("SELECT u.id,u.name FROM enrollment e JOIN users u ON u.id=e.student_id WHERE e.class_id=? AND u.active=1 ORDER BY u.name").all(targetClassId);
+        return json(res,200,await analytics.getClassSnapshot(studioDB,actor,{
+          classId:String(targetClassId),
+          ...(daysParam ? {days:Number(daysParam)} : {})
+        },roster));
+      }
+      if (route === "analytics/school" && get) {
+        need(user.role === "admin","forbidden",403);
+        const days = url.searchParams.get("days") ? Number(url.searchParams.get("days")) : 7;
+        need(Number.isInteger(days) && days >= 1 && days <= 30,"invalid",400);
+        const now = Date.now();
+        const since = now - days * day;
+        const counts = {
+          totalUsers:sql("SELECT COUNT(*) AS c FROM users").get().c,
+          activeStudents:sql("SELECT COUNT(*) AS c FROM users WHERE role='student' AND active=1").get().c,
+          activeTeachers:sql("SELECT COUNT(*) AS c FROM users WHERE role='teacher' AND active=1").get().c,
+          totalClasses:sql("SELECT COUNT(*) AS c FROM classes").get().c
+        };
+        const allClasses = sql("SELECT c.id,c.name,u.name AS teacherName,(SELECT COUNT(*) FROM enrollment e JOIN users s ON s.id=e.student_id WHERE e.class_id=c.id AND s.active=1) AS studentCount FROM classes c JOIN users u ON u.id=c.teacher_id ORDER BY c.id").all();
+        const sessRows = sql("SELECT class_id,learner,duration_sec,recorded_at FROM studio_learning_sessions WHERE recorded_at>=?").all(since);
+        const ansRows = sql("SELECT r.class_id,a.learner,a.answered_at,COALESCE(v.verdict,a.verdict) AS verdict,COALESCE(v.score,CASE a.verdict WHEN 'correct' THEN 20 WHEN 'partial' THEN 10 WHEN 'incorrect' THEN 0 END) AS score FROM studio_progress a LEFT JOIN studio_reviews v USING(release_id,learner,mode,idx) JOIN studio_releases r ON a.release_id=r.sequence WHERE a.answered_at>=?").all(since);
+        const escRows = sql("SELECT class_id,category FROM studio_escalations WHERE status='open'").all();
+
+        const slots = analytics.buildDaySlots(now,days);
+        const dailyMap = Object.fromEntries(slots.map(d => [d,{date:d,sec:0,answers:0}]));
+        const classStats = new Map(allClasses.map(c => [String(c.id),{
+          classId:c.id,name:c.name,teacherName:c.teacherName,studentCount:c.studentCount,
+          activeSet:new Set(),sec:0,answers:0,scored:0,scoreSum:0,pendingReviews:0,openEscalations:0,childSafetyOpen:0
+        }]));
+        const schoolActive = new Set();
+        let totalSec = 0, totalScored = 0, totalScoreSum = 0;
+
+        for (const s of sessRows) {
+          totalSec += s.duration_sec;
+          schoolActive.add(String(s.learner));
+          const dk = analytics.dayKey(s.recorded_at);
+          if (Object.hasOwn(dailyMap,dk)) dailyMap[dk].sec += s.duration_sec;
+          const cs = classStats.get(String(s.class_id));
+          if (cs) { cs.sec += s.duration_sec; cs.activeSet.add(String(s.learner)); }
+        }
+        for (const a of ansRows) {
+          schoolActive.add(String(a.learner));
+          const dk = analytics.dayKey(a.answered_at);
+          if (Object.hasOwn(dailyMap,dk)) dailyMap[dk].answers++;
+          const cs = classStats.get(String(a.class_id));
+          if (typeof a.score === "number") { totalScored++; totalScoreSum += a.score; }
+          if (cs) {
+            cs.answers++; cs.activeSet.add(String(a.learner));
+            if (typeof a.score === "number") { cs.scored++; cs.scoreSum += a.score; }
+            if (a.verdict === "review") cs.pendingReviews++;
+          }
+        }
+        for (const e of escRows) {
+          const cs = classStats.get(String(e.class_id));
+          if (cs) { cs.openEscalations++; if (e.category === "child-safety") cs.childSafetyOpen++; }
+        }
+
+        const classes = [...classStats.values()].map(c => ({
+          classId:c.classId,name:c.name,teacherName:c.teacherName,studentCount:c.studentCount,
+          activeStudents:c.activeSet.size,totalMinutes:Math.round(c.sec / 60),totalAnswers:c.answers,
+          masteryPercent:c.scored ? Math.round((c.scoreSum / (c.scored * 20)) * 100) : null,
+          pendingReviews:c.pendingReviews,openEscalations:c.openEscalations
+        }));
+        const alerts = [];
+        for (const c of classStats.values()) {
+          if (c.childSafetyOpen > 0) alerts.push({severity:"critical",classId:c.classId,className:c.name,code:"child-safety-open",count:c.childSafetyOpen});
+          if (c.studentCount > 0 && c.activeSet.size === 0) alerts.push({severity:"warning",classId:c.classId,className:c.name,code:"no-weekly-activity"});
+          if (c.pendingReviews >= 5) alerts.push({severity:"info",classId:c.classId,className:c.name,code:"high-review-backlog",count:c.pendingReviews});
+        }
+        return json(res,200,{
+          windowDays:days,
+          schoolOverview:{
+            ...counts,
+            weeklyActiveStudents:schoolActive.size,
+            totalLearningMinutes:Math.round(totalSec / 60),
+            totalAnswers:ansRows.length,
+            overallMasteryPercent:totalScored ? Math.round((totalScoreSum / (totalScored * 20)) * 100) : null,
+            openEscalations:escRows.length,
+            childSafetyOpen:escRows.filter(e => e.category === "child-safety").length
+          },
+          classes,
+          dailyActivity:slots.map(d => ({date:d,minutes:Math.round(dailyMap[d].sec / 60),answers:dailyMap[d].answers})),
+          alerts
+        });
       }
       if (route === "agent-tools" && get) {
         const {listToolsForRole} = require("./agent-tools.cjs");

@@ -52,10 +52,22 @@ CREATE TABLE IF NOT EXISTS studio_pedagogy_notes (
  visible_to_parent INTEGER NOT NULL DEFAULT 1, visible_to_student INTEGER NOT NULL DEFAULT 1,
  created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS studio_learning_sessions (
+ id TEXT PRIMARY KEY, class_id TEXT NOT NULL, learner TEXT NOT NULL, release_id INTEGER,
+ activity TEXT NOT NULL CHECK(activity IN ('lesson','practice','homework','review','tutor-chat')),
+ duration_sec INTEGER NOT NULL CHECK(duration_sec BETWEEN 1 AND 3600),
+ recorded_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS studio_weekly_goals (
+ learner TEXT PRIMARY KEY, target_minutes INTEGER NOT NULL CHECK(target_minutes BETWEEN 10 AND 600),
+ updated_at INTEGER NOT NULL
+);
 CREATE INDEX IF NOT EXISTS studio_class ON studio_releases(class_id,sequence);
 CREATE INDEX IF NOT EXISTS studio_packs_class ON studio_packs(class_id,status,approved_at);
 CREATE INDEX IF NOT EXISTS studio_escalations_class ON studio_escalations(class_id,status,created_at);
 CREATE INDEX IF NOT EXISTS studio_pedagogy_learner ON studio_pedagogy_notes(learner,kind,created_at);
+CREATE INDEX IF NOT EXISTS studio_sessions_learner_time ON studio_learning_sessions(learner,recorded_at);
+CREATE INDEX IF NOT EXISTS studio_sessions_class_time ON studio_learning_sessions(class_id,recorded_at);
 `, rooms: `CREATE TABLE IF NOT EXISTS studio_rooms (
   id TEXT PRIMARY KEY, teacher_hash TEXT NOT NULL, name TEXT NOT NULL
 );

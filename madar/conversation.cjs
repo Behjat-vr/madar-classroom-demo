@@ -89,6 +89,9 @@ function parseStudioToolIntent(text,role,ctx = {}) {
     if (hasPackVerb && hasCounts && hasApprovedCue) {
       return {tool:"prepare_lesson_pack",args:{...scope,instruction:text.trim()}};
     }
+    if (/(?:نمای\s*۷\s*روزه|اسنپ\s*شات\s*کلاس|گزارش\s*هفتگی\s*کلاس|وضعیت\s*هفتگی\s*کلاس)/u.test(clean)) {
+      return {tool:"get_class_snapshot",args:scope};
+    }
     if (/(?:تحلیل\s*(?:بدفهمی|کلاس|سؤال.?ها|سوال.?ها)|بدفهمی.?های\s*کلاس|کدام\s*(?:سؤال|سوال).?ها.{0,18}سخت|کلاس\s*کجا\s*گیر)/u.test(clean)) {
       return {tool:"diagnose_class_misconceptions",args:scope};
     }
@@ -100,6 +103,9 @@ function parseStudioToolIntent(text,role,ctx = {}) {
     }
   }
   if (role === "parent") {
+    if (/(?:زمان\s*مطالعه|هدف\s*هفتگی|دقیقه\s*مطالعه)/u.test(clean)) {
+      return {tool:"get_learning_stats",args:{}};
+    }
     if (/(?:توصیه\s*معلم|راهنمای\s*خانه|دفترچه\s*تربیتی|تشویق\s*فرزند|یادداشت\s*تربیتی)/u.test(clean)) {
       return {tool:"get_pedagogical_journal",args:{}};
     }
@@ -108,6 +114,9 @@ function parseStudioToolIntent(text,role,ctx = {}) {
     }
   }
   if (role === "student") {
+    if (/(?:زمان\s*مطالعه|هدف\s*هفتگی|استریک\s*من|چقدر\s*درس\s*خواندم)/u.test(clean)) {
+      return {tool:"get_learning_stats",args:{}};
+    }
     if (/(?:خسته\s*شدم|خیلی\s*خسته|اضطراب\s*دارم|استرس\s*دارم|کلافه\s*شدم|استراحت\s*می\s*خواهم|یکم\s*استراحت)/u.test(clean)) {
       return {tool:"set_learning_habit_or_break",args:{...scope,mood:/کلافه|اضطراب|استرس/u.test(clean)?"frustrated":"tired"}};
     }
@@ -166,6 +175,12 @@ function formatToolConversationReply(tool,data) {
     const notes = Array.isArray(data.notes) ? data.notes : [];
     if (!notes.length) return "هنوز یادداشت تربیتی یا توصیه‌ای در این دامنه ثبت نشده است.";
     return "تعداد " + notes.length + " یادداشت تربیتی ثبت شده است. آخرین مورد: «" + notes[0].message + "»";
+  }
+  if (tool === "get_class_snapshot") {
+    return data.summaryFa || "نمای هفتگی کلاس آماده شد.";
+  }
+  if (tool === "get_learning_stats") {
+    return "در " + data.windowDays + " روز اخیر: " + data.totalMinutes + " دقیقه مطالعه (هدف هفتگی " + data.weeklyGoalMinutes + " دقیقه · " + data.goalProgressPercent + "٪) و استریک " + data.currentStreakDays + " روزه.";
   }
   return "درخواست شما با موفقیت اجرا شد.";
 }

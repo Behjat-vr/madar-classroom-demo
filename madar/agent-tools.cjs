@@ -1,5 +1,6 @@
 "use strict";
 const {studio,requireValue,field} = require("./lesson-studio.cjs");
+const {recordLearningTime,getStudentLearningStats,getClassSnapshot} = require("./analytics.cjs");
 
 const piiPattern = /(?:https?:\/\/|www\.|[\w.+-]+@[\w.-]+\.[a-z]{2,}|[0-9۰-۹٠-٩](?:[\s().+-]*[0-9۰-۹٠-٩]){7})/iu;
 
@@ -170,6 +171,30 @@ const toolDefinitions = [
     description:"مشاهدهٔ دفترچهٔ تربیتی و یادداشت‌های رشد با رعایت دقیق حریم هر نقش (دانش‌آموز: تشویق و عادت خود؛ والد: فرزند متصل + راهنمای خانه؛ معلم: کلاس خود + ارجاع‌های باز).",
     inputSchema:{classId:"string (optional, teacher only)"},
     errors:["403 forbidden"]
+  },
+  {
+    name:"log_learning_time",
+    allowedRoles:["student"],
+    mutates:"Inserts a bounded (1..3600s) idempotent learning session row in studio_learning_sessions.",
+    description:"ثبت زمان واقعی مطالعهٔ دانش‌آموز (Time-on-Task) به‌صورت یکتا و بدون امکان دستکاری غیرمنطقی.",
+    inputSchema:{classId:"string (optional)",activity:"lesson | practice | homework | review | tutor-chat",durationSec:"number (1..3600)",release:"number (optional)",sessionId:"string (optional)"},
+    errors:["400 invalid","403 forbidden"]
+  },
+  {
+    name:"get_learning_stats",
+    allowedRoles:["student","parent","teacher"],
+    mutates:"read-only",
+    description:"دریافت آمار زمان مطالعه (Time-on-Task)، پیشرفت هدف هفتگی و استریک غیرتنبیهی دانش‌آموز با رعایت دامنهٔ نقش.",
+    inputSchema:{learner:"string (optional for student/parent, required for teacher)",days:"number (1..30, optional)"},
+    errors:["400 invalid","403 forbidden"]
+  },
+  {
+    name:"get_class_snapshot",
+    allowedRoles:["teacher"],
+    mutates:"read-only",
+    description:"نمای ۷ روزهٔ کلاس (Class Snapshot): زمان مطالعه، نرخ مشارکت، میانگین تسلط، روند روزانه، دانش‌آموزان آمادهٔ تشویق و نیازمند همراهی.",
+    inputSchema:{classId:"string (optional)",days:"number (1..30, optional)"},
+    errors:["400 invalid","403 forbidden"]
   }
 ];
 
@@ -659,6 +684,15 @@ async function dispatchTool(db,actor,toolName,rawArgs,generate) {
       scopedRooms
     );
     return {role:"teacher",notes,openEscalations};
+  }
+  if (toolName === "log_learning_time") {
+    return recordLearningTime(db,actor,args);
+  }
+  if (toolName === "get_learning_stats") {
+    return getStudentLearningStats(db,actor,args);
+  }
+  if (toolName === "get_class_snapshot") {
+    return getClassSnapshot(db,actor,args);
   }
   requireValue(false,"unknown-tool",404);
 }
