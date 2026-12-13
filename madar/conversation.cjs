@@ -117,6 +117,12 @@ function parseStudioToolIntent(text,role,ctx = {}) {
     if (/(?:تشویق.?های\s*من|دفترچه\s*تربیتی|یادداشت.?های\s*تشویقی)/u.test(clean)) {
       return {tool:"get_pedagogical_journal",args:{}};
     }
+    if (/(?:نقشه\s*(?:دنیا|بازی|یادگیری)|امتیاز\s*و\s*سطح\s*من|ستاره.?های\s*من|دنیای\s*ریاضی)/u.test(clean)) {
+      return {tool:"get_quest_world_state",args:{}};
+    }
+    if (/(?:مأموریت\s*جدید|ماموریت\s*جدید|بریم\s*نبرد|نبرد\s*ریاضی|شروع\s*نبرد|شروع\s*مأموریت|شروع\s*ماموریت)/u.test(clean)) {
+      return {tool:"start_quest_encounter",args:{...scope}};
+    }
     if (/(?:گزارش\s*پیشرفت|نمره\s*ام|نمره\s*من|نتیجه\s*تکلیف)/.test(clean)) {
       return {tool:"get_progress_report",args:{}};
     }
@@ -166,6 +172,20 @@ function formatToolConversationReply(tool,data) {
     const notes = Array.isArray(data.notes) ? data.notes : [];
     if (!notes.length) return "هنوز یادداشت تربیتی یا توصیه‌ای در این دامنه ثبت نشده است.";
     return "تعداد " + notes.length + " یادداشت تربیتی ثبت شده است. آخرین مورد: «" + notes[0].message + "»";
+  }
+  if (tool === "get_quest_world_state") {
+    const p = data.profile || {};
+    const unlocked = (data.zones || []).filter(z => z.unlocked).length;
+    return "سطح تو " + (p.level || 1) + " است (" + (p.xp || 0) + " امتیاز تجربه و " + (p.stars || 0) + " ستاره). تا الان " + unlocked + " سرزمین روی نقشه باز شده است." + (data.activeQuest ? " یک نبرد فعال هم در جریان است!" : " هر وقت آماده بودی بگو «بریم نبرد ریاضی».");
+  }
+  if (tool === "start_quest_encounter") {
+    const q = data.quest || {};
+    return (data.resumed ? "نبرد قبلی ادامه پیدا کرد! " : "نبرد جدید شروع شد! ") + "رویارویی با «" + (q.encounterName || "نگهبان") + "»: " + (q.prompt || "");
+  }
+  if (tool === "cast_quest_spell") {
+    if (data.victory) return data.celebrationFa || "آفرین! نبرد را بردی و جایزه گرفتی!";
+    if (data.hit) return (data.battleMessageFa || "طلسم گرفت!") + (data.quest?.prompt ? " چالش بعدی: " + data.quest.prompt : "");
+    return (data.tutorHint || "دوباره امتحان کن!");
   }
   return "درخواست شما با موفقیت اجرا شد.";
 }

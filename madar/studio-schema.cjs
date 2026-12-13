@@ -52,10 +52,32 @@ CREATE TABLE IF NOT EXISTS studio_pedagogy_notes (
  visible_to_parent INTEGER NOT NULL DEFAULT 1, visible_to_student INTEGER NOT NULL DEFAULT 1,
  created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS studio_world_profiles (
+ learner TEXT PRIMARY KEY,
+ avatar_id TEXT NOT NULL DEFAULT 'explorer-blue',
+ companion_name TEXT NOT NULL DEFAULT 'ژلی',
+ xp INTEGER NOT NULL DEFAULT 0,
+ level INTEGER NOT NULL DEFAULT 1,
+ stars INTEGER NOT NULL DEFAULT 0,
+ zone_id TEXT NOT NULL DEFAULT 'z1-number-valley',
+ unlocked_items TEXT NOT NULL DEFAULT '["badge-starter"]',
+ updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS studio_quest_runs (
+ id TEXT PRIMARY KEY, learner TEXT NOT NULL, class_id TEXT NOT NULL, zone_id TEXT NOT NULL,
+ encounter_name TEXT NOT NULL, skill_id TEXT NOT NULL, difficulty INTEGER NOT NULL DEFAULT 1,
+ seed INTEGER NOT NULL, prompt TEXT NOT NULL, answer TEXT NOT NULL, visual TEXT NOT NULL,
+ boss_hp INTEGER NOT NULL DEFAULT 3, max_boss_hp INTEGER NOT NULL DEFAULT 3,
+ player_shields INTEGER NOT NULL DEFAULT 3,
+ status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','victory','retreated')),
+ attempts INTEGER NOT NULL DEFAULT 0, scaffolds_used INTEGER NOT NULL DEFAULT 0,
+ created_at INTEGER NOT NULL, completed_at INTEGER
+);
 CREATE INDEX IF NOT EXISTS studio_class ON studio_releases(class_id,sequence);
 CREATE INDEX IF NOT EXISTS studio_packs_class ON studio_packs(class_id,status,approved_at);
 CREATE INDEX IF NOT EXISTS studio_escalations_class ON studio_escalations(class_id,status,created_at);
 CREATE INDEX IF NOT EXISTS studio_pedagogy_learner ON studio_pedagogy_notes(learner,kind,created_at);
+CREATE INDEX IF NOT EXISTS studio_quests_learner ON studio_quest_runs(learner,status,created_at);
 `, rooms: `CREATE TABLE IF NOT EXISTS studio_rooms (
   id TEXT PRIMARY KEY, teacher_hash TEXT NOT NULL, name TEXT NOT NULL
 );

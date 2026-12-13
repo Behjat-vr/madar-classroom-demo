@@ -216,7 +216,10 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
   function studioActorFor(u) {
     const classes = u.role==="teacher" ? sql("SELECT id,name FROM classes WHERE teacher_id=?").all(u.id) :
       sql("SELECT c.id,c.name FROM classes c JOIN enrollment e ON c.id=e.class_id WHERE e.student_id=?").all(u.id);
-    return {role:u.role,owner:String(u.id),name:u.name,children:u.role==="parent"?sql("SELECT student_id FROM family WHERE parent_id=?").all(u.id).map(r=>String(r.student_id)):[],classes};
+    const students = u.role==="teacher"
+      ? sql("SELECT DISTINCT e.student_id FROM enrollment e JOIN classes c ON c.id=e.class_id WHERE c.teacher_id=?").all(u.id).map(r=>String(r.student_id))
+      : undefined;
+    return {role:u.role,owner:String(u.id),name:u.name,children:u.role==="parent"?sql("SELECT student_id FROM family WHERE parent_id=?").all(u.id).map(r=>String(r.student_id)):[],classes,...(students ? {students} : {})};
   }
   async function school(req,res,url) {
     try {
@@ -385,6 +388,29 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
       if (route === "agent-tools" && post) {
         const {dispatchTool} = require("./agent-tools.cjs");
         return json(res,200,await dispatchTool(studioDB,studioActorFor(user),body.tool,body.args,generateLesson));
+      }
+      if (route.startsWith("world/")) {
+        const questWorld = require("./quest-world.cjs");
+        const actor = studioActorFor(user);
+        if (route === "world/state" && get) {
+          return json(res,200,await questWorld.getWorldState(studioDB,actor,{learner:url.searchParams.get("learner") || undefined}));
+        }
+        if (route === "world/avatar" && post) {
+          return json(res,200,await questWorld.customizeAvatar(studioDB,actor,body));
+        }
+        if (route === "world/quest/start" && post) {
+          return json(res,200,await questWorld.startQuestEncounter(studioDB,actor,body));
+        }
+        if (route === "world/quest/cast" && post) {
+          return json(res,200,await questWorld.castSpellAnswer(studioDB,actor,body));
+        }
+        if (route === "world/quest/hint" && post) {
+          return json(res,200,await questWorld.askBattleHint(studioDB,actor,body));
+        }
+        if (route === "world/shop/unlock" && post) {
+          return json(res,200,await questWorld.unlockCosmeticItem(studioDB,actor,body));
+        }
+        need(false,"invalid",404);
       }
       if (route==="studio" && post) {
         const actor = studioActorFor(user);
