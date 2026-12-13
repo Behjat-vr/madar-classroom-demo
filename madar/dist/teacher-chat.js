@@ -173,6 +173,7 @@
       boardNote.textContent = selectedBoard ? "روی تخته • " + selectedBoard.description : "";
       work.showBoard(!!selectedBoard);
     }
+    inbox.dispatchEvent(new Event("inbox-close"));
     inbox.hidden = true;
     card.hidden = !chat;
     practice.hidden = chat;

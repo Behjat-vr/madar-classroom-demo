@@ -1,6 +1,9 @@
 "use strict";
 
 function mountSchoolInbox({ section, card, header, element, button, openTutor }) {
+  if (!document.body.hasAttribute("data-static-demo") && location.protocol !== "file:" && !location.hostname.endsWith(".github.io")) {
+    return mountLiveSchoolInbox({section, card, header, element, button, openTutor});
+  }
   // Demo conversations stay within this page and never enter tutor history.
   const threads = [
     { id: "tutor", name: "استاد رضایی", icon: "📚", kind: "معلم خصوصی" },
