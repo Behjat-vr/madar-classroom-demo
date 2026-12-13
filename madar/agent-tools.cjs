@@ -1,5 +1,6 @@
 "use strict";
 const {studio,requireValue,field} = require("./lesson-studio.cjs");
+const masteryGraph = require("./mastery-graph.cjs");
 
 const piiPattern = /(?:https?:\/\/|www\.|[\w.+-]+@[\w.-]+\.[a-z]{2,}|[0-9۰-۹٠-٩](?:[\s().+-]*[0-9۰-۹٠-٩]){7})/iu;
 
@@ -170,6 +171,30 @@ const toolDefinitions = [
     description:"مشاهدهٔ دفترچهٔ تربیتی و یادداشت‌های رشد با رعایت دقیق حریم هر نقش (دانش‌آموز: تشویق و عادت خود؛ والد: فرزند متصل + راهنمای خانه؛ معلم: کلاس خود + ارجاع‌های باز).",
     inputSchema:{classId:"string (optional, teacher only)"},
     errors:["403 forbidden"]
+  },
+  {
+    name:"get_skill_mastery_path",
+    allowedRoles:["student","parent","teacher"],
+    mutates:"read-only",
+    description:"نقشهٔ گراف مهارت‌ها، سطوح ۵گانهٔ تسلط (شروع‌نشده تا تسلط کامل)، قفل پیش‌نیازها و مسیر پیشنهادی بعدی.",
+    inputSchema:{learner:"string (optional for student/parent, required for teacher)"},
+    errors:["400 invalid","403 forbidden"]
+  },
+  {
+    name:"start_diagnostic_check",
+    allowedRoles:["student"],
+    mutates:"Creates an in_progress diagnostic placement session in studio_diagnostics (reference answers stripped).",
+    description:"شروع آزمون تشخیصی اولیه برای شناسایی شکاف‌های پیش‌نیاز و ساخت مسیر یادگیری اختصاصی.",
+    inputSchema:{classId:"string (optional)",unitId:"string (optional)"},
+    errors:["400 invalid","403 forbidden"]
+  },
+  {
+    name:"submit_diagnostic_check",
+    allowedRoles:["student"],
+    mutates:"Evaluates diagnostic answers deterministically, updates studio_skill_mastery levels, and returns recommended path.",
+    description:"تحویل پاسخ‌های آزمون تشخیصی، به‌روزرسانی سطوح تسلط مهارت‌ها و دریافت مسیر پیشنهادی بعدی.",
+    inputSchema:{diagnosticId:"string",responses:"array of {idx, answer}"},
+    errors:["400 invalid","403 forbidden","404 missing"]
   }
 ];
 
@@ -659,6 +684,15 @@ async function dispatchTool(db,actor,toolName,rawArgs,generate) {
       scopedRooms
     );
     return {role:"teacher",notes,openEscalations};
+  }
+  if (toolName === "get_skill_mastery_path") {
+    return masteryGraph.getLearningPath(db,actor,args);
+  }
+  if (toolName === "start_diagnostic_check") {
+    return masteryGraph.startDiagnostic(db,actor,args);
+  }
+  if (toolName === "submit_diagnostic_check") {
+    return masteryGraph.submitDiagnostic(db,actor,args);
   }
   requireValue(false,"unknown-tool",404);
 }

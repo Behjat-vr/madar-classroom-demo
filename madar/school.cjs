@@ -4,6 +4,7 @@ const {randomBytes, scryptSync, timingSafeEqual, createHash} = require("node:cry
 const fs = require("node:fs");
 const path = require("node:path");
 const tutor = require("./dist/tutor-engine.js");
+const masteryGraph = require("./mastery-graph.cjs");
 const day = 86_400_000;
 const roles = ["admin","teacher","parent","student"];
 const encode = value => createHash("sha256").update(value).digest("hex");
@@ -332,6 +333,28 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
           : sql("UPDATE invites SET expires_at=? WHERE id=? AND created_by=? AND used_at IS NULL").run(now,body.id,user.id);
         need(resRevoke.changes === 1,"invalid-invite",404);
         return json(res,200,{ok:true});
+      }
+      if (route === "mastery/graph" && get) {
+        return json(res,200,masteryGraph.getCurriculumGraph());
+      }
+      if (route === "mastery/path" && get) {
+        const learnerParam = url.searchParams.get("learner");
+        if (user.role === "teacher") {
+          const sid = Number(learnerParam);
+          need(Number.isSafeInteger(sid) && sid > 0,"invalid",400);
+          const owned = sql("SELECT 1 FROM enrollment e JOIN classes c ON c.id=e.class_id WHERE e.student_id=? AND c.teacher_id=?").get(sid,user.id);
+          need(owned,"forbidden",403);
+        }
+        return json(res,200,await masteryGraph.getLearningPath(studioDB,studioActorFor(user),learnerParam ? {learner:learnerParam} : {}));
+      }
+      if (route === "mastery/diagnostic/start" && post) {
+        return json(res,201,await masteryGraph.startDiagnostic(studioDB,studioActorFor(user),body));
+      }
+      if (route === "mastery/diagnostic/submit" && post) {
+        return json(res,200,await masteryGraph.submitDiagnostic(studioDB,studioActorFor(user),body));
+      }
+      if (route === "mastery/attempt" && post) {
+        return json(res,200,await masteryGraph.recordSkillAttempt(studioDB,studioActorFor(user),body));
       }
       if (route === "agent-tools" && get) {
         const {listToolsForRole} = require("./agent-tools.cjs");

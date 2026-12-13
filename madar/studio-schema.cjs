@@ -52,10 +52,26 @@ CREATE TABLE IF NOT EXISTS studio_pedagogy_notes (
  visible_to_parent INTEGER NOT NULL DEFAULT 1, visible_to_student INTEGER NOT NULL DEFAULT 1,
  created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS studio_skill_mastery (
+ learner TEXT NOT NULL, skill_id TEXT NOT NULL,
+ level INTEGER NOT NULL DEFAULT 0 CHECK(level BETWEEN 0 AND 4),
+ points INTEGER NOT NULL DEFAULT 0 CHECK(points BETWEEN 0 AND 100),
+ attempts INTEGER NOT NULL DEFAULT 0, correct_streak INTEGER NOT NULL DEFAULT 0,
+ last_practiced_at INTEGER, updated_at INTEGER NOT NULL,
+ PRIMARY KEY(learner,skill_id)
+);
+CREATE TABLE IF NOT EXISTS studio_diagnostics (
+ id TEXT PRIMARY KEY, learner TEXT NOT NULL, class_id TEXT NOT NULL, unit_id TEXT,
+ status TEXT NOT NULL DEFAULT 'in_progress' CHECK(status IN ('in_progress','completed')),
+ questions TEXT NOT NULL, answers TEXT NOT NULL DEFAULT '[]',
+ created_at INTEGER NOT NULL, completed_at INTEGER
+);
 CREATE INDEX IF NOT EXISTS studio_class ON studio_releases(class_id,sequence);
 CREATE INDEX IF NOT EXISTS studio_packs_class ON studio_packs(class_id,status,approved_at);
 CREATE INDEX IF NOT EXISTS studio_escalations_class ON studio_escalations(class_id,status,created_at);
 CREATE INDEX IF NOT EXISTS studio_pedagogy_learner ON studio_pedagogy_notes(learner,kind,created_at);
+CREATE INDEX IF NOT EXISTS studio_mastery_learner ON studio_skill_mastery(learner,level);
+CREATE INDEX IF NOT EXISTS studio_diag_learner ON studio_diagnostics(learner,status,created_at);
 `, rooms: `CREATE TABLE IF NOT EXISTS studio_rooms (
   id TEXT PRIMARY KEY, teacher_hash TEXT NOT NULL, name TEXT NOT NULL
 );

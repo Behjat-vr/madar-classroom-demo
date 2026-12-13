@@ -149,6 +149,14 @@ test("public studio Durable Object runs prepare-pack and publish-pack and forwar
   const pJournal = await (await callDO({action:"call-tool",tool:"get_pedagogical_journal",args:{}},member.parent)).json();
   assert.ok(pJournal.notes.some(n => n.kind === "family-tip"));
 
+  // بررسی آزمون تشخیصی و مسیر تسلط ۵گانه روی Durable Object
+  const diagStart = await (await callDO({action:"call-tool",tool:"start_diagnostic_check",args:{classId,unitId:"u1-arithmetic"}},member.student)).json();
+  assert.equal(diagStart.totalItems,2);
+  const diagDone = await (await callDO({action:"call-tool",tool:"submit_diagnostic_check",args:{diagnosticId:diagStart.diagnosticId,responses:[{idx:0,answer:"۴"},{idx:1,answer:"۳۲"}]}},member.student)).json();
+  assert.equal(diagDone.scorePercent,100);
+  const pPath = await (await callDO({action:"call-tool",tool:"get_skill_mastery_path",args:{}},member.parent)).json();
+  assert.ok(pPath.courseMasteryPercent > 0);
+
   // بررسی مسیر /api/tutor/conversation روی Worker با توکن معلم (اجرای ابزار بدون مصرف سهمیهٔ AI)
   let aiCalled = false;
   const workerEnv = {

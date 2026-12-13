@@ -100,6 +100,9 @@ function parseStudioToolIntent(text,role,ctx = {}) {
     }
   }
   if (role === "parent") {
+    if (/(?:مسیر\s*یادگیری|نقشه\s*مهارت|سطح\s*تسلط\s*فرزند)/u.test(clean)) {
+      return {tool:"get_skill_mastery_path",args:{}};
+    }
     if (/(?:توصیه\s*معلم|راهنمای\s*خانه|دفترچه\s*تربیتی|تشویق\s*فرزند|یادداشت\s*تربیتی)/u.test(clean)) {
       return {tool:"get_pedagogical_journal",args:{}};
     }
@@ -108,6 +111,12 @@ function parseStudioToolIntent(text,role,ctx = {}) {
     }
   }
   if (role === "student") {
+    if (/(?:آزمون\s*تعیین\s*سطح|آزمون\s*تشخیصی)/u.test(clean)) {
+      return {tool:"start_diagnostic_check",args:scope};
+    }
+    if (/(?:مسیر\s*یادگیری|نقشه\s*مهارت|مهارت\s*بعدی|چی\s*بعدی\s*بخونم)/u.test(clean)) {
+      return {tool:"get_skill_mastery_path",args:{}};
+    }
     if (/(?:خسته\s*شدم|خیلی\s*خسته|اضطراب\s*دارم|استرس\s*دارم|کلافه\s*شدم|استراحت\s*می\s*خواهم|یکم\s*استراحت)/u.test(clean)) {
       return {tool:"set_learning_habit_or_break",args:{...scope,mood:/کلافه|اضطراب|استرس/u.test(clean)?"frustrated":"tired"}};
     }
@@ -166,6 +175,16 @@ function formatToolConversationReply(tool,data) {
     const notes = Array.isArray(data.notes) ? data.notes : [];
     if (!notes.length) return "هنوز یادداشت تربیتی یا توصیه‌ای در این دامنه ثبت نشده است.";
     return "تعداد " + notes.length + " یادداشت تربیتی ثبت شده است. آخرین مورد: «" + notes[0].message + "»";
+  }
+  if (tool === "get_skill_mastery_path") {
+    const next = data.recommendedNext?.[0];
+    return "تسلط کل دوره: " + data.courseMasteryPercent + "٪ (" + data.masteredCount + " از " + data.totalSkills + " مهارت در تسلط کامل)." + (next ? " پیشنهاد بعدی: «" + next.title + "» (" + next.reason + ")." : "");
+  }
+  if (tool === "start_diagnostic_check") {
+    return "آزمون تشخیصی با " + data.totalItems + " سؤال آماده شد. با آرامش پاسخ بده تا مسیر یادگیری اختصاصی‌ات چیده شود.";
+  }
+  if (tool === "submit_diagnostic_check") {
+    return "آزمون تشخیصی ثبت شد (امتیاز " + data.scorePercent + "٪). مسیر پیشنهادی بر اساس نقاط قوت و شکاف‌های پیش‌نیاز به‌روزرسانی شد.";
   }
   return "درخواست شما با موفقیت اجرا شد.";
 }
