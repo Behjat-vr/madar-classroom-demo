@@ -149,6 +149,16 @@ test("public studio Durable Object runs prepare-pack and publish-pack and forwar
   const pJournal = await (await callDO({action:"call-tool",tool:"get_pedagogical_journal",args:{}},member.parent)).json();
   assert.ok(pJournal.notes.some(n => n.kind === "family-tip"));
 
+  // بررسی جعبه ابزار معلم (طرح درس، روبریک، آزمونک ۲ دقیقه‌ای و گروه‌بندی هوشمند) روی Durable Object
+  const doPlan = await (await callDO({action:"call-tool",tool:"generate_lesson_plan",args:{classId,durationMinutes:40}},teacherToken)).json();
+  assert.equal(doPlan.sections.reduce((a,s) => a + s.minutes,0),40);
+  const doRubric = await (await callDO({action:"call-tool",tool:"generate_rubric",args:{classId,maxScore:20}},teacherToken)).json();
+  assert.equal(doRubric.criteria.length,4);
+  const doExit = await (await callDO({action:"call-tool",tool:"generate_exit_ticket",args:{classId,count:2}},teacherToken)).json();
+  assert.equal(doExit.estimatedMinutes,2);
+  const doGroups = await (await callDO({action:"call-tool",tool:"group_students_smart",args:{classId,strategy:"heterogeneous"}},teacherToken)).json();
+  assert.equal(doGroups.totalStudents,1);
+
   // بررسی مسیر /api/tutor/conversation روی Worker با توکن معلم (اجرای ابزار بدون مصرف سهمیهٔ AI)
   let aiCalled = false;
   const workerEnv = {

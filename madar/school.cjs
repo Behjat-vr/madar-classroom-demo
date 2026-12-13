@@ -4,6 +4,7 @@ const {randomBytes, scryptSync, timingSafeEqual, createHash} = require("node:cry
 const fs = require("node:fs");
 const path = require("node:path");
 const tutor = require("./dist/tutor-engine.js");
+const teacherPrep = require("./teacher-prep.cjs");
 const day = 86_400_000;
 const roles = ["admin","teacher","parent","student"];
 const encode = value => createHash("sha256").update(value).digest("hex");
@@ -377,6 +378,26 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
           return json(res,200,messenger.markRead(user,threadId,body));
         }
         need(false,"invalid",404);
+      }
+      if (route === "teacher-prep/lesson-plan" && post) {
+        return json(res,200,await teacherPrep.generateLessonPlan(studioDB,studioActorFor(user),body));
+      }
+      if (route === "teacher-prep/rubric" && post) {
+        return json(res,200,await teacherPrep.generateRubric(studioDB,studioActorFor(user),body));
+      }
+      if (route === "teacher-prep/exit-ticket" && post) {
+        return json(res,200,await teacherPrep.generateExitTicket(studioDB,studioActorFor(user),body));
+      }
+      if (route === "teacher-prep/smart-groups" && post) {
+        need(user.role === "teacher","forbidden",403);
+        const actor = studioActorFor(user);
+        const cid = body.classId !== undefined && body.classId !== null && String(body.classId).trim() !== ""
+          ? Number(body.classId)
+          : (actor.classes.length === 1 ? actor.classes[0].id : NaN);
+        need(Number.isSafeInteger(cid) && cid > 0,"invalid",400);
+        need(sql("SELECT 1 FROM classes WHERE id=? AND teacher_id=?").get(cid,user.id),"forbidden",403);
+        const roster = sql("SELECT u.id,u.name FROM enrollment e JOIN users u ON u.id=e.student_id WHERE e.class_id=? AND u.active=1 ORDER BY u.name").all(cid);
+        return json(res,200,await teacherPrep.groupStudentsSmart(studioDB,actor,{...body,classId:String(cid)},roster));
       }
       if (route === "agent-tools" && get) {
         const {listToolsForRole} = require("./agent-tools.cjs");

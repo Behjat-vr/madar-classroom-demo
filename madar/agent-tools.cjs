@@ -1,5 +1,6 @@
 "use strict";
 const {studio,requireValue,field} = require("./lesson-studio.cjs");
+const teacherPrep = require("./teacher-prep.cjs");
 
 const piiPattern = /(?:https?:\/\/|www\.|[\w.+-]+@[\w.-]+\.[a-z]{2,}|[0-9۰-۹٠-٩](?:[\s().+-]*[0-9۰-۹٠-٩]){7})/iu;
 
@@ -170,6 +171,38 @@ const toolDefinitions = [
     description:"مشاهدهٔ دفترچهٔ تربیتی و یادداشت‌های رشد با رعایت دقیق حریم هر نقش (دانش‌آموز: تشویق و عادت خود؛ والد: فرزند متصل + راهنمای خانه؛ معلم: کلاس خود + ارجاع‌های باز).",
     inputSchema:{classId:"string (optional, teacher only)"},
     errors:["403 forbidden"]
+  },
+  {
+    name:"generate_lesson_plan",
+    allowedRoles:["teacher"],
+    mutates:"read-only",
+    description:"تولید طرح درس زمان‌بندی‌شده (گرم‌کردن، آموزش، تمرین، تفکیک سطح و جمع‌بندی) از روی نسخهٔ منتشرشدهٔ درس.",
+    inputSchema:{release:"number (optional)",classId:"string (optional)",lesson:"string (optional)",durationMinutes:"number (20..90, optional)"},
+    errors:["400 invalid","403 forbidden","404 no-published-lesson","409 ambiguous-class"]
+  },
+  {
+    name:"generate_rubric",
+    allowedRoles:["teacher"],
+    mutates:"read-only",
+    description:"تولید روبریک ۴سطحی ارزیابی متناسب با هدف درس و بارم انتخابی معلم.",
+    inputSchema:{release:"number (optional)",classId:"string (optional)",lesson:"string (optional)",maxScore:"number (4..100, optional)"},
+    errors:["400 invalid","403 forbidden","404 no-published-lesson","409 ambiguous-class"]
+  },
+  {
+    name:"generate_exit_ticket",
+    allowedRoles:["teacher"],
+    mutates:"read-only",
+    description:"تولید آزمونک ۲ دقیقه‌ای پایان کلاس (Exit Ticket) همراه با کلید معلم و راهنمای دسته‌بندی سریع.",
+    inputSchema:{release:"number (optional)",classId:"string (optional)",lesson:"string (optional)",count:"number (1..3, optional)"},
+    errors:["400 invalid","403 forbidden","404 no-published-lesson","409 ambiguous-class"]
+  },
+  {
+    name:"group_students_smart",
+    allowedRoles:["teacher"],
+    mutates:"read-only",
+    description:"گروه‌بندی هوشمند دانش‌آموزان کلاس به دو روش ناهم‌سطح (همیاری همسالان) یا هم‌سطح (آموزش متمایز) بر اساس عملکرد واقعی.",
+    inputSchema:{classId:"string (optional)",strategy:"heterogeneous | homogeneous (optional)",groupSize:"number (2..5, optional)"},
+    errors:["400 invalid","403 forbidden"]
   }
 ];
 
@@ -659,6 +692,18 @@ async function dispatchTool(db,actor,toolName,rawArgs,generate) {
       scopedRooms
     );
     return {role:"teacher",notes,openEscalations};
+  }
+  if (toolName === "generate_lesson_plan") {
+    return teacherPrep.generateLessonPlan(db,actor,args);
+  }
+  if (toolName === "generate_rubric") {
+    return teacherPrep.generateRubric(db,actor,args);
+  }
+  if (toolName === "generate_exit_ticket") {
+    return teacherPrep.generateExitTicket(db,actor,args);
+  }
+  if (toolName === "group_students_smart") {
+    return teacherPrep.groupStudentsSmart(db,actor,args);
   }
   requireValue(false,"unknown-tool",404);
 }

@@ -89,6 +89,18 @@ function parseStudioToolIntent(text,role,ctx = {}) {
     if (hasPackVerb && hasCounts && hasApprovedCue) {
       return {tool:"prepare_lesson_pack",args:{...scope,instruction:text.trim()}};
     }
+    if (/(?:طرح\s*درس)/u.test(clean)) {
+      return {tool:"generate_lesson_plan",args:scope};
+    }
+    if (/(?:روبریک|ملاک\s*نمره|ملاک\s*ارزیابی)/u.test(clean)) {
+      return {tool:"generate_rubric",args:scope};
+    }
+    if (/(?:آزمونک\s*پایان|exit\s*ticket|تیکت\s*خروج)/iu.test(clean)) {
+      return {tool:"generate_exit_ticket",args:scope};
+    }
+    if (/(?:گروه\s*بندی\s*(?:هوشمند|کلاس|دانش\s*آموز))/u.test(clean)) {
+      return {tool:"group_students_smart",args:{...scope,strategy:/هم\s*سطح/u.test(clean) && !/ناهم\s*سطح/u.test(clean) ? "homogeneous" : "heterogeneous"}};
+    }
     if (/(?:تحلیل\s*(?:بدفهمی|کلاس|سؤال.?ها|سوال.?ها)|بدفهمی.?های\s*کلاس|کدام\s*(?:سؤال|سوال).?ها.{0,18}سخت|کلاس\s*کجا\s*گیر)/u.test(clean)) {
       return {tool:"diagnose_class_misconceptions",args:scope};
     }
@@ -166,6 +178,18 @@ function formatToolConversationReply(tool,data) {
     const notes = Array.isArray(data.notes) ? data.notes : [];
     if (!notes.length) return "هنوز یادداشت تربیتی یا توصیه‌ای در این دامنه ثبت نشده است.";
     return "تعداد " + notes.length + " یادداشت تربیتی ثبت شده است. آخرین مورد: «" + notes[0].message + "»";
+  }
+  if (tool === "generate_lesson_plan") {
+    return "طرح درس " + data.durationMinutes + " دقیقه‌ای «" + data.title + "» در " + (data.sections?.length || 0) + " بخش زمان‌بندی‌شده آماده شد.";
+  }
+  if (tool === "generate_rubric") {
+    return "روبریک ۴سطحی «" + data.title + "» با " + (data.criteria?.length || 0) + " معیار و سقف نمرهٔ " + data.maxScore + " آماده شد.";
+  }
+  if (tool === "generate_exit_ticket") {
+    return data.title + " با " + (data.questions?.length || 0) + " پرسش کوتاه و راهنمای دسته‌بندی سریع آماده شد.";
+  }
+  if (tool === "group_students_smart") {
+    return data.summaryFa || "گروه‌بندی هوشمند کلاس آماده شد.";
   }
   return "درخواست شما با موفقیت اجرا شد.";
 }
