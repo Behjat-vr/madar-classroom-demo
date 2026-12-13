@@ -1,0 +1,69 @@
+@font-face{font-family:Vazir;src:url(assets/vazirmatn.woff2)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:#f8f9fb;color:#111932;margin:0;font:18px/1.65 Vazir,sans-serif}
+.brand{display:block;width:68px;margin:38px auto 78px;line-height:0}
+main{display:grid;grid-template-columns:repeat(2,minmax(0,536px));justify-content:space-between;width:min(1256px,92%);margin:0 auto 60px;gap:7%}
+h1{font-size:29px;margin:0 0 34px}
+h2,h3{font-size:22px;margin:0 0 14px}
+a,button{font:inherit;color:#5148db;font-weight:600;cursor:pointer}
+button{border:none;background:none;padding:0}
+button:focus-visible,a:focus-visible,input:focus,select:focus{outline:3px solid #8093f1;outline-offset:3px}
+#roles button{display:flex;align-items:center;width:100%;text-align:right;border:1px solid #c9cbd2;box-shadow:0 3px 2px #21245630;background:white;padding:16px 20px;min-height:115px;gap:24px;margin-bottom:19px;border-radius:10px;font-size:28px}
+#roles button:last-child{background:#ebf1ff}
+#roles button:hover{border-color:#5148db;transform:translateY(-1px)}
+#roles span{flex:1;color:#111932;font-size:20px}
+#roles small{font-size:16px;font-weight:400;color:#36405a}
+#roles em{font:normal 15px Vazir}
+i{display:block;width:74px;aspect-ratio:1;font:normal 48px/74px sans-serif;text-align:center}
+.photo{background:url(assets/signup.webp) 0 0/201% 201%}
+.girl{background-position:100% 0;clip-path:polygon(50% 0,100% 38%,80% 100%,18% 100%,0 38%)}
+.parent{background-position:0 100%;border-radius:50%}
+.teacher{background-position:100% 100%;clip-path:polygon(20% 0,100% 0,80% 100%,0 100%)}
+aside{text-align:center}
+.art{position:relative;aspect-ratio:1.65;margin:0 auto 58px;width:95%;direction:ltr}
+.art:before{content:"";position:absolute;background:#f3eddf;inset:15% 12% 10% 5%;border-radius:66% 34% 47% 53%;transform:rotate(7deg)}
+.art>*{position:absolute}
+.boy{width:34%;left:3%;clip-path:polygon(44% 0,100% 28%,91% 90%,30% 100%,0 45%)}
+.art .girl{right:0;top:34%;width:33%;border-radius:50%;clip-path:none}
+.laptop{width:39%;height:46%;left:32%;top:26%;transform:skew(-14deg) rotate(5deg);background:#c47b5d;border:14px solid #f1b07e;display:grid;place-items:center}
+.laptop:after{content:"";position:absolute;top:100%;right:-14px;width:175%;height:60%;background:#f1b07e;clip-path:polygon(38% 0,100% 0,64% 100%,0 64%)}
+.laptop img{width:42%;filter:grayscale(1) invert(1);mix-blend-mode:screen}
+.art b{bottom:0;left:0;font-size:48px;color:#ffb214}
+.art em{right:14%;top:4%;color:coral;font-size:40px}
+body.account .art{aspect-ratio:1.25}
+body.account .art:before,body.account .laptop,body.account .art .girl{display:none}
+body.account .boy{width:72%;left:10%;top:5%}
+.back{display:block;margin:0 0 30px}
+#birthday p{color:#555d70;margin:0 0 36px}
+.line,.date,.agree{display:flex;gap:12px;align-items:center;justify-content:space-between}
+.date{margin-top:8px}
+label,small,.password{display:block}
+label{margin-top:20px}
+small{font-size:15px}
+input,select,.primary,.agree{width:100%;min-width:0;font:inherit;min-height:49px;background:white;border:1px solid #878a95;border-radius:9px;padding:8px 12px;color:inherit}
+input{direction:ltr;margin-top:6px}
+.agree{justify-content:start;font-size:16px;padding:16px;border-color:#8093f1}
+.agree input{width:20px;min-height:20px;margin:0;flex:none;accent-color:#5750ef}
+.password{position:relative}
+.password input{padding-right:75px}
+#reveal{position:absolute;right:14px;top:30%;font-size:14px}
+.primary{background:#5750ef;color:white;font-weight:bold;border:0;margin-top:24px}
+.primary:hover{background:#453ec9}
+.primary:disabled{opacity:.6}
+#login{margin-top:36px}
+#message{color:#a02b41;margin:0}
+dialog{width:min(470px,92%);border:0;border-radius:14px;color:inherit;padding:28px}
+dialog::backdrop{background:#101a3855}
+@media(max-width:760px){
+.brand{margin:20px auto 30px}
+.brand img{width:54px;height:54px}
+main{display:block;max-width:536px}
+#roles button{gap:12px;padding:12px;min-height:92px}
+#roles span{font-size:17px}
+#roles small,#roles em{font-size:14px}
+i{width:54px;font-size:34px}
+h1{font-size:23px;margin-bottom:20px}
+aside{margin-top:42px;font-size:16px}
+.art{max-width:310px;margin-bottom:20px}
+}
