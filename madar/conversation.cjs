@@ -108,6 +108,9 @@ function parseStudioToolIntent(text,role,ctx = {}) {
     }
   }
   if (role === "student") {
+    if (/(?:تمرین\s*پارامتریک|تمرین\s*تازه\s*بساز|مسئله\s*جدید\s*بساز)/u.test(clean)) {
+      return {tool:"generate_parametric_practice",args:{difficulty:/چالشی|سخت/u.test(clean)?3:/متوسط/u.test(clean)?2:1}};
+    }
     if (/(?:خسته\s*شدم|خیلی\s*خسته|اضطراب\s*دارم|استرس\s*دارم|کلافه\s*شدم|استراحت\s*می\s*خواهم|یکم\s*استراحت)/u.test(clean)) {
       return {tool:"set_learning_habit_or_break",args:{...scope,mood:/کلافه|اضطراب|استرس/u.test(clean)?"frustrated":"tired"}};
     }
@@ -166,6 +169,12 @@ function formatToolConversationReply(tool,data) {
     const notes = Array.isArray(data.notes) ? data.notes : [];
     if (!notes.length) return "هنوز یادداشت تربیتی یا توصیه‌ای در این دامنه ثبت نشده است.";
     return "تعداد " + notes.length + " یادداشت تربیتی ثبت شده است. آخرین مورد: «" + notes[0].message + "»";
+  }
+  if (tool === "generate_parametric_practice") {
+    return "تمرین تازه آماده شد: «" + data.prompt + "»";
+  }
+  if (tool === "coach_writing_draft") {
+    return data.feedback + " " + data.nextQuestion;
   }
   return "درخواست شما با موفقیت اجرا شد.";
 }

@@ -52,10 +52,19 @@ CREATE TABLE IF NOT EXISTS studio_pedagogy_notes (
  visible_to_parent INTEGER NOT NULL DEFAULT 1, visible_to_student INTEGER NOT NULL DEFAULT 1,
  created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS studio_writing_drafts (
+ id TEXT NOT NULL, revision INTEGER NOT NULL, class_id TEXT NOT NULL, learner TEXT NOT NULL,
+ mode TEXT NOT NULL CHECK(mode IN ('math-reasoning','science-report','short-essay')),
+ topic TEXT NOT NULL, draft TEXT NOT NULL, feedback TEXT NOT NULL,
+ score_band TEXT NOT NULL CHECK(score_band IN ('starting','growing','strong')),
+ created_at INTEGER NOT NULL,
+ PRIMARY KEY(id,revision)
+);
 CREATE INDEX IF NOT EXISTS studio_class ON studio_releases(class_id,sequence);
 CREATE INDEX IF NOT EXISTS studio_packs_class ON studio_packs(class_id,status,approved_at);
 CREATE INDEX IF NOT EXISTS studio_escalations_class ON studio_escalations(class_id,status,created_at);
 CREATE INDEX IF NOT EXISTS studio_pedagogy_learner ON studio_pedagogy_notes(learner,kind,created_at);
+CREATE INDEX IF NOT EXISTS studio_writing_learner ON studio_writing_drafts(learner,created_at);
 `, rooms: `CREATE TABLE IF NOT EXISTS studio_rooms (
   id TEXT PRIMARY KEY, teacher_hash TEXT NOT NULL, name TEXT NOT NULL
 );

@@ -149,6 +149,15 @@ test("public studio Durable Object runs prepare-pack and publish-pack and forwar
   const pJournal = await (await callDO({action:"call-tool",tool:"get_pedagogical_journal",args:{}},member.parent)).json();
   assert.ok(pJournal.notes.some(n => n.kind === "family-tip"));
 
+  // بررسی تمرین پارامتریک و مربی نوشتن روی Durable Object
+  const pGen = await (await callDO({action:"call-tool",tool:"generate_parametric_practice",args:{skillId:"s3-equal-groups",difficulty:1,seed:7}},member.student)).json();
+  assert.equal(pGen.referenceAnswer,undefined);
+  assert.equal(pGen.visual.type,"array-grid");
+  const wCoach = await (await callDO({action:"call-tool",tool:"coach_writing_draft",args:{mode:"science-report",topic:"رشد گیاه",draft:"گیاه کنار پنجره بهتر رشد کرد چون نور خورشید داشت و در آزمایش ما برگ‌هایش سبزتر شد."}},member.student)).json();
+  assert.equal(wCoach.scoreBand,"strong");
+  const wHist = await (await callDO({action:"call-tool",tool:"get_writing_history",args:{}},member.parent)).json();
+  assert.equal(wHist.drafts.length,1);
+
   // بررسی مسیر /api/tutor/conversation روی Worker با توکن معلم (اجرای ابزار بدون مصرف سهمیهٔ AI)
   let aiCalled = false;
   const workerEnv = {

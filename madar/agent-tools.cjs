@@ -1,5 +1,6 @@
 "use strict";
 const {studio,requireValue,field} = require("./lesson-studio.cjs");
+const pw = require("./practice-and-writing.cjs");
 
 const piiPattern = /(?:https?:\/\/|www\.|[\w.+-]+@[\w.-]+\.[a-z]{2,}|[0-9۰-۹٠-٩](?:[\s().+-]*[0-9۰-۹٠-٩]){7})/iu;
 
@@ -170,6 +171,38 @@ const toolDefinitions = [
     description:"مشاهدهٔ دفترچهٔ تربیتی و یادداشت‌های رشد با رعایت دقیق حریم هر نقش (دانش‌آموز: تشویق و عادت خود؛ والد: فرزند متصل + راهنمای خانه؛ معلم: کلاس خود + ارجاع‌های باز).",
     inputSchema:{classId:"string (optional, teacher only)"},
     errors:["403 forbidden"]
+  },
+  {
+    name:"generate_parametric_practice",
+    allowedRoles:["student","teacher"],
+    mutates:"read-only",
+    description:"تولید تمرین پارامتریک تازه با عددهای نو و دادهٔ تصویری تعاملی در ۸ مهارت ریاضی و ۳ سطح دشواری (پاسخ مرجع فقط برای معلم).",
+    inputSchema:{skillId:"string (optional)",difficulty:"number (1..3, optional)",seed:"number (optional)"},
+    errors:["400 invalid"]
+  },
+  {
+    name:"check_parametric_practice",
+    allowedRoles:["student"],
+    mutates:"read-only",
+    description:"بررسی قطعی پاسخ دانش‌آموز به تمرین پارامتریک با ارائهٔ راهنما در صورت خطا (بدون افشای پاسخ نهایی).",
+    inputSchema:{skillId:"string",difficulty:"number (1..3, optional)",seed:"number",answer:"string"},
+    errors:["400 invalid"]
+  },
+  {
+    name:"coach_writing_draft",
+    allowedRoles:["student"],
+    mutates:"Saves versioned student writing draft and coaching feedback in studio_writing_drafts (never writes for the student).",
+    description:"مربی نوشتن و استدلال برای توضیح ریاضی، گزارش علوم و انشای کوتاه با حفظ نسخه‌های پیش‌نویس و پرسش هدایت‌گر.",
+    inputSchema:{mode:"math-reasoning | science-report | short-essay",topic:"string (<=140)",draft:"string (<=1200)",draftId:"string (optional)"},
+    errors:["400 invalid","403 forbidden","422 personal-info"]
+  },
+  {
+    name:"get_writing_history",
+    allowedRoles:["student","parent","teacher"],
+    mutates:"read-only",
+    description:"مشاهدهٔ روند رشد پیش‌نویس‌های نوشتن و استدلال دانش‌آموز با رعایت دامنهٔ نقش.",
+    inputSchema:{learner:"string (optional for student/parent, required for teacher)"},
+    errors:["400 invalid","403 forbidden"]
   }
 ];
 
@@ -659,6 +692,18 @@ async function dispatchTool(db,actor,toolName,rawArgs,generate) {
       scopedRooms
     );
     return {role:"teacher",notes,openEscalations};
+  }
+  if (toolName === "generate_parametric_practice") {
+    return pw.generateParametricQuestion(actor,args);
+  }
+  if (toolName === "check_parametric_practice") {
+    return pw.checkParametricAnswer(args);
+  }
+  if (toolName === "coach_writing_draft") {
+    return pw.coachWritingDraft(db,actor,args);
+  }
+  if (toolName === "get_writing_history") {
+    return pw.getWritingHistory(db,actor,args);
   }
   requireValue(false,"unknown-tool",404);
 }
