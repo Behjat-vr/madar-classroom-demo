@@ -22,13 +22,30 @@ function createDemo(){
     const [prompt,visual,answer,hint]=questions[order[q.zoneId][3-q.bossHp]];
     Object.assign(q,{prompt,visual,answer,hint});
   }
-  return (path,data)=>{
+  const key = "slvr.math-world.demo.v1";
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key));
+    if (saved) {
+      Object.assign(profile,saved.profile);
+      zones.forEach((zone,i)=>zone.victories=saved.wins[i]);
+      shop.forEach(item=>item.owned=saved.owned.includes(item.id));
+      for (const run of saved.runs) {
+        challenge(run);
+        runs.set(run.zoneId,run);
+      }
+      activeQuest=runs.get(saved.active) || null;
+    }
+  } catch {
+    // Storage can be unavailable in private browsing or local previews.
+  }
+  function play(path,data){
     if(path==="state"){
       for(const z of zones) z.unlocked=profile.level>=z.requiredLevel;
       return {profile,zones,shop,activeQuest};
     }
     if(path==="avatar"){
       if(/@|https?:|www\.|[۰-۹0-9٠-٩]{8}/i.test(data.companionName)) throw Error("personal-info");
+      if(!data.companionName) throw Error("invalid");
       return Object.assign(profile,data);
     }
     if(path==="shop/unlock"){
@@ -69,5 +86,24 @@ function createDemo(){
     profile.level=1+Math.floor(profile.xp/100);
     profile.nextLevelXp=profile.level*100;
     return {victory:true,rewards:{xp:60,stars:15,badge:zone.rewardBadge,newLevel:profile.level}};
+  }
+  return (path,data)=>{
+    const result=play(path,data);
+    if(path!=="state" && path!=="quest/hint"){
+      const snapshot={
+        profile,
+        wins:zones.map(zone=>zone.victories),
+        owned:shop.filter(item=>item.owned).map(item=>item.id),
+        active:activeQuest?.zoneId,
+        runs:Array.from(runs.values(),({zoneId,questId,encounterName,bossHp,maxBossHp,playerShields})=>
+          ({zoneId,questId,encounterName,bossHp,maxBossHp,playerShields}))
+      };
+      try {
+        sessionStorage.setItem(key,JSON.stringify(snapshot));
+      } catch {
+        // Continue in memory if the browser refuses storage.
+      }
+    }
+    return result;
   };
 }

@@ -276,7 +276,14 @@ el("spell").onsubmit=event=>{
       await load();
       return;
     }
-    battle(result.quest,result.tutorHint||result.battleMessageFa);
+    if(result.hit){
+      battle(result.quest,result.battleMessageFa);
+    }else{
+      quest=result.quest;
+      el("shield").textContent="سپر تو "+ "🛡️".repeat(quest.playerShields);
+      el("bubble").textContent=result.tutorHint;
+      el("answer").select();
+    }
     const target=el(result.hit?"monster":"bubble");
     target.classList.remove("hit");
     requestAnimationFrame(()=>requestAnimationFrame(()=>target.classList.add("hit")));
