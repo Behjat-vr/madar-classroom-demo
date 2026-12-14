@@ -149,6 +149,19 @@ test("public studio Durable Object runs prepare-pack and publish-pack and forwar
   const pJournal = await (await callDO({action:"call-tool",tool:"get_pedagogical_journal",args:{}},member.parent)).json();
   assert.ok(pJournal.notes.some(n => n.kind === "family-tip"));
 
+  // بررسی موتور دنیای یادگیری (Prodigy + AI) روی Cloudflare Worker Durable Object
+  const wState = await (await callDO({action:"call-tool",tool:"get_quest_world_state",args:{}},member.student)).json();
+  assert.equal(wState.profile.level,1);
+  assert.equal(wState.zones.length,4);
+
+  const qStarted = await (await callDO({action:"call-tool",tool:"start_quest_encounter",args:{zoneId:"z1-number-valley",seed:11}},member.student)).json();
+  assert.equal(qStarted.quest.bossHp,3);
+  assert.equal(qStarted.quest.answer,undefined);
+
+  const qMiss = await (await callDO({action:"call-tool",tool:"cast_quest_spell",args:{questId:qStarted.quest.questId,answer:"9999"}},member.student)).json();
+  assert.equal(qMiss.hit,false);
+  assert.ok(qMiss.tutorHint && qMiss.tutorHint.includes("استاد رضایی"));
+
   // بررسی مسیر /api/tutor/conversation روی Worker با توکن معلم (اجرای ابزار بدون مصرف سهمیهٔ AI)
   let aiCalled = false;
   const workerEnv = {

@@ -1,5 +1,6 @@
 "use strict";
 const {studio,requireValue,field} = require("./lesson-studio.cjs");
+const questWorld = require("./quest-world.cjs");
 
 const piiPattern = /(?:https?:\/\/|www\.|[\w.+-]+@[\w.-]+\.[a-z]{2,}|[0-9۰-۹٠-٩](?:[\s().+-]*[0-9۰-۹٠-٩]){7})/iu;
 
@@ -170,6 +171,30 @@ const toolDefinitions = [
     description:"مشاهدهٔ دفترچهٔ تربیتی و یادداشت‌های رشد با رعایت دقیق حریم هر نقش (دانش‌آموز: تشویق و عادت خود؛ والد: فرزند متصل + راهنمای خانه؛ معلم: کلاس خود + ارجاع‌های باز).",
     inputSchema:{classId:"string (optional, teacher only)"},
     errors:["403 forbidden"]
+  },
+  {
+    name:"get_quest_world_state",
+    allowedRoles:["student","parent","teacher"],
+    mutates:"Initializes studio_world_profiles if missing; read-only otherwise.",
+    description:"دریافت نقشهٔ دنیای یادگیری، سطح، تجربه (XP)، ستاره‌ها، فروشگاه غیرپولی و مأموریت فعال (بدون افشای پاسخ).",
+    inputSchema:{learner:"string (required for teacher, optional for parent with 1 child)"},
+    errors:["400 invalid","403 forbidden"]
+  },
+  {
+    name:"start_quest_encounter",
+    allowedRoles:["student"],
+    mutates:"Creates or resumes an active studio_quest_runs battle encounter.",
+    description:"شروع یا ادامهٔ نبرد ریاضی در منطقهٔ انتخابی نقشهٔ یادگیری با چالش پارامتریک و دادهٔ تعاملی.",
+    inputSchema:{zoneId:"string (optional, default z1-number-valley)",classId:"string (optional)",seed:"integer (optional)"},
+    errors:["400 invalid","403 forbidden|zone-locked","404 zone-not-found"]
+  },
+  {
+    name:"cast_quest_spell",
+    allowedRoles:["student"],
+    mutates:"Evaluates spell answer, updates boss HP/shields, grants XP/stars/badge on victory, or returns non-punitive AI tutor hint on miss.",
+    description:"ارسال پاسخ به عنوان طلسم در نبرد ریاضی؛ در صورت خطا بدون جریمهٔ تنبیهی، استاد رضایی سرنخ سقراطی می‌دهد.",
+    inputSchema:{questId:"string",answer:"string"},
+    errors:["400 invalid","403 forbidden","404 quest-not-found","409 quest-already-finished","422 personal-info"]
   }
 ];
 
@@ -659,6 +684,15 @@ async function dispatchTool(db,actor,toolName,rawArgs,generate) {
       scopedRooms
     );
     return {role:"teacher",notes,openEscalations};
+  }
+  if (toolName === "get_quest_world_state") {
+    return questWorld.getWorldState(db,actor,args);
+  }
+  if (toolName === "start_quest_encounter") {
+    return questWorld.startQuestEncounter(db,actor,args);
+  }
+  if (toolName === "cast_quest_spell") {
+    return questWorld.castSpellAnswer(db,actor,args);
   }
   requireValue(false,"unknown-tool",404);
 }

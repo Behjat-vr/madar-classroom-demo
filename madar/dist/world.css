@@ -1,0 +1,61 @@
+@font-face{font-family:Vazir;src:url(assets/vazirmatn.woff2)}
+*{box-sizing:border-box}
+[hidden],p:empty{display:none!important}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 0 0,#72ddf799,transparent 55%),radial-gradient(ellipse at 100% 90%,#f7aef8aa,transparent 60%),#edf0ff;color:#292452;font:17px/1.65 Vazir,sans-serif}
+main,header{width:min(1080px,94%);margin:auto}
+header,nav,#spell,.coach,.row,#arena{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-size:clamp(20px,3vw,32px);text-align:center}
+a{color:#40358d;text-decoration:none;font-weight:bold}
+button,input{font:inherit;border:2px solid #d7d5f6;border-radius:16px;background:white;color:inherit;padding:9px 16px;min-width:0}
+button{cursor:pointer;font-weight:bold;transition:transform .18s}
+button:enabled:hover{transform:translateY(-3px)}
+button:enabled:active{transform:scale(.96)}
+button:disabled{cursor:default}
+nav,#battle,dialog{padding:16px;border:2px solid white;border-radius:26px;background:#ffffffdb;box-shadow:0 10px 30px #39237b1a;color:inherit}
+nav{margin-bottom:20px;flex-wrap:wrap}
+nav label{flex:1;text-align:center}
+progress{display:block;width:100%;height:16px;accent-color:#6943d2}
+#store,.primary,button[aria-pressed=true]{background:#5335ac;color:white;border-color:#6943d2}
+#map{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding-bottom:24px}
+.land,#arena{background-image:linear-gradient(transparent 40%,#100d3fef),url(assets/world.webp);background-size:100% 100%,202% 202%;background-position:center,var(--pos);color:white;border:4px solid white;border-radius:26px}
+.land{display:flex;align-items:end;justify-content:space-between;min-height:225px;aspect-ratio:1.82;width:100%;padding:22px;box-shadow:0 8px 20px #22195b26;text-align:right;font-size:23px;text-shadow:0 2px 5px #171134}
+.land:disabled{background-image:linear-gradient(#13134547,#141244dd),url(assets/world.webp)}
+.land small{font-size:15px;background:#241462cb;border:1px solid #ffffff70;padding:6px 12px;border-radius:18px}
+.land:enabled small{background:#fcdf79;color:#332467;text-shadow:none}
+#battle{max-width:760px;margin:0 auto 36px;text-align:center}
+#arena{margin-top:12px;padding:18px;align-items:end;min-height:145px;flex-wrap:wrap;background-image:linear-gradient(#24114a44,#14113cdf),url(assets/world.webp)}
+#monster{font-size:22px}
+#life{min-width:120px}
+#life progress{accent-color:#fd9fbf}
+h2{font-size:21px}
+#visual{padding:15px 6px;background:#eff3ff;border-radius:18px}
+#visual button{padding:5px 9px}
+#visual .row{justify-content:center;direction:ltr;gap:5px;margin:5px auto}
+#visual .lit{background:#72ddf7}
+#visual .marked{background:#fdc5f5;box-shadow:inset 0 0 0 2px #684cba}
+.bar button{flex:1;height:42px}
+#spell{justify-content:center;margin:18px auto}
+#spell input{width:45%;text-align:center}
+.coach{justify-content:center;text-align:start;margin-top:12px;background:#f5e6ff;padding:8px;border-radius:22px}
+dialog{width:min(490px,94%);background:white;text-align:center}
+dialog::backdrop{background:#15123b99;backdrop-filter:blur(5px)}
+dialog .row{margin:10px 0}
+dialog input,dialog form button{width:100%;margin:6px auto}
+#close{float:left;font-size:22px;padding:0 12px}
+#notice,#error{background:#fff2ce;text-align:center;padding:12px;border-radius:14px}
+.hit{animation:pop .46s ease-out}
+@keyframes pop{40%{transform:translateY(-8px) scale(1.07);filter:brightness(1.3)}}
+@media(max-width:740px){
+header,nav{justify-content:center;flex-wrap:wrap;gap:6px}
+h1,nav label{width:100%;flex:auto;order:3;margin:4px auto}
+header{padding-top:12px}
+#map{grid-template-columns:1fr}
+.land{font-size:19px;padding:13px;min-height:175px}
+nav,button,#battle{padding:9px}
+body{font-size:15px}
+#visual .row{gap:2px}
+#visual button{padding:6px}
+#arena{justify-content:center;padding:10px}
+#spell{gap:4px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

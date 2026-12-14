@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>دنیای ریاضی استاد رضایی</title>
+<link rel="stylesheet" href="world.css">
+<script defer src="world-demo.js"></script>
+<script defer src="world.js"></script>
+</head>
+<body data-static-demo>
+<header><a href="game-room.html">← اتاق بازی</a><h1>دنیای ریاضی استاد رضایی</h1><small id="mode">نسخهٔ نمایشی</small></header>
+<main>
+<nav id="stats" hidden>
+<button id="hero"></button>
+<label id="level"></label>
+<button id="store"></button>
+</nav>
+<p id="notice" role="alert"></p>
+<section id="map" aria-label="نقشهٔ سرزمین‌ها"></section>
+<section id="battle" hidden>
+<button id="return">بازگشت به نقشه</button>
+<div id="arena"><strong id="monster"></strong><label id="life"></label><span id="shield"></span></div>
+<h2 id="prompt"></h2>
+<div id="visual"></div>
+<form id="spell">
+<input id="answer" aria-label="پاسخ" required maxlength="100" dir="ltr" autocomplete="off" placeholder="پاسخ تو">
+<button class="primary">✨ اجرای طلسم</button>
+</form>
+<button id="hint">کمک از استاد رضایی</button>
+<div class="coach"><img src="assets/rezai/explain.webp" alt="" width="72" height="72"><span id="bubble" role="status"></span></div>
+</section>
+</main>
+<dialog><button id="close" aria-label="بستن">×</button><div id="content"></div><p role="alert" id="error"></p></dialog>
+</body>
+</html>
