@@ -10,10 +10,13 @@ function studentHome({name,tasks,lessons,onWork,onAccount,onIntake,onLogout,stud
   const emblem=el("span",null,"school-emblem");
   emblem.innerHTML='<svg aria-hidden="true" viewBox="0 0 48 40" width="48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"><path d="M2 13 24 2l22 11-22 11zM11 19v11l13 7 13-7V19m8-4v13"/></svg>';
   brand.append(emblem,el("b","مدرسه هوشمند"),el("small","آموزش خصوصی با هوش مصنوعی"));
+  const worldTitle = "دنیای ریاضی استاد رضایی";
+  const worldUrl = "world.html?from=student";
   const search=el("div",null,"student-search"),input=el("input"),hits=el("div",null,"student-hits");
   input.type="search";input.placeholder="جستجو در درس‌ها و تکالیف…";input.setAttribute("aria-label","جستجو در درس‌ها و تکالیف");
   const shortcut=el("kbd","Ctrl + K");search.append(el("span","⌕"),input,shortcut,hits);hits.hidden=true;
   input.oninput=()=>{const q=input.value.trim();hits.replaceChildren();hits.hidden=!q;if(!q)return;
+    if(worldTitle.includes(q)) hits.append(link(worldTitle,worldUrl));
     for(const l of lessons.filter(l=>l.title.includes(q)))hits.append(link(l.title,studio));
     for(const t of tasks.filter(t=>t.title.includes(q)))hits.append(button(t.title,openWork));
     if(!hits.childElementCount)hits.append(el("p","نتیجه‌ای پیدا نشد."));
@@ -42,6 +45,7 @@ function studentHome({name,tasks,lessons,onWork,onAccount,onIntake,onLogout,stud
   hero.append(info,art);
   const grid=el("div",null,"crystal-grid"),plan=el("section",null,"crystal-card"),analysis=el("section",null,"crystal-card");
   plan.append(el("h3","▦　برنامه امروز"),link(lesson?"ادامهٔ درس "+lesson.title:"ورود به درس‌های کلاس",studio),button(task?"تحویل تکلیف "+task.title:"مشاهدهٔ تکلیف‌ها",openWork));
+  plan.append(link("✨　"+worldTitle,worldUrl));
   analysis.append(el("h3","✧　نگاهی به یادگیری من"),el("p","✓　تحویل شده: "+num(done)+" تکلیف"),el("p","▥　در انتظار تحویل: "+num(pending.length)+" تکلیف"),el("p","♧　گام بعدی: "+(task?.title||lesson?.title||"شروع اولین درس")));
   grid.append(plan,analysis);home.append(hero,grid);
   for(const l of lessons)sections[0].append(link(l.title,studio));

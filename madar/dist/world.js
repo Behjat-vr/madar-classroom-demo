@@ -2,6 +2,11 @@
 const el = id => document.getElementById(id);
 const dialog = document.querySelector("dialog");
 const demo = document.body.hasAttribute("data-static-demo") ? createDemo() : null;
+if (new URLSearchParams(location.search).get("from") === "student") {
+  const back = document.querySelector("header a");
+  back.href = demo ? "student-preview.html" : "panel.html";
+  back.textContent = "بازگشت به کلاس من";
+}
 const fa = n => String(n).replace(/\d/g,d=>"۰۱۲۳۴۵۶۷۸۹"[d]);
 const avatars = {
   "explorer-blue":"🧢 کاوشگر آبی","explorer-gold":"🤠 کاوشگر طلایی",
