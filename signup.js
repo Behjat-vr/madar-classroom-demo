@@ -13,7 +13,19 @@ months.forEach((month,index)=>birthday.elements.month.add(new Option(month,index
 for (let year = Math.floor(today/12); year >= Math.floor(today/12)-110; year--) {
   birthday.elements.year.add(new Option(year.toLocaleString("fa",{useGrouping:false}),year));
 }
+function navigate(step) {
+  history.pushState({step,role,birthMonth},"","#"+step);
+  show(step);
+}
 function show(step) {
+  if (step !== "account") setVisible(false);
+  if (step === "roles") role = undefined;
+  if (step === "roles" || step === "signin") {
+    account.reset();
+    birthday.reset();
+    birthday.elements.month.setCustomValidity("");
+  }
+  if (step === "account") credentials();
   for (const name of ["roles","played","birthday","account","school","signin"]) byId(name).hidden = step !== name;
   document.body.dataset.step = step;
   const entry = document.querySelector(".enter");
@@ -40,24 +52,21 @@ function credentials() {
   fields.guardianEmail.required = guardian;
   if (!guardian) fields.guardianEmail.value = "";
   byId("message").textContent = "";
-  show("account");
+
 }
 for (const button of document.querySelectorAll("[data-role]")) {
   button.onclick = () => {
     role = button.dataset.role;
     birthMonth = undefined;
-    if (role === "school") show("school");
-    else if (role === "student") show("played");
-    else credentials();
+    if (role === "school") navigate("school");
+    else if (role === "student") navigate("played");
+    else navigate("account");
   };
 }
-for (const button of document.querySelectorAll(".back")) {
+for (const button of document.querySelectorAll("button.back")) {
   button.onclick = () => {
-    if (button.form === birthday) return show("played");
-    if (button.form === account && role === "student") return show("birthday");
-    account.reset();
-    setVisible(false);
-    show("roles");
+    if (button.form === account && role === "student") history.back();
+    else navigate("roles");
   };
 }
 birthday.oninput = () => birthday.elements.month.setCustomValidity("");
@@ -68,7 +77,8 @@ birthday.onsubmit = event => {
     birthday.elements.month.setCustomValidity("ماه تولد نمی‌تواند در آینده باشد.");
     return birthday.reportValidity();
   }
-  credentials();
+  history.replaceState({step:"birthday",role,birthMonth},"","#birthday");
+  navigate("account");
 };
 for (const link of document.querySelectorAll("[data-info]")) {
   link.onclick = () => byId(link.dataset.info).showModal();
@@ -77,6 +87,7 @@ function setVisible(visible) {
   fields.password.type = visible ? "text" : "password";
   byId("reveal").textContent = visible ? "پنهان" : "نمایش";
   byId("reveal").setAttribute("aria-pressed",String(visible));
+  byId("reveal").setAttribute("aria-label",visible ? "پنهان کردن رمز" : "نمایش رمز");
 }
 byId("reveal").onclick = () => setVisible(fields.password.type==="password");
 const submit = account.querySelector(".primary");
@@ -123,18 +134,24 @@ account.onsubmit = async event => {
   }
 };
 
-byId("new").onclick = () => show("birthday");
+byId("new").onclick = () => navigate("birthday");
 const signin = byId("signin");
 function route() {
-  const login = location.hash === "#login";
   byId("loginError").textContent = "";
-  if (login) {
-    account.reset();
-    setVisible(false);
+  const saved = history.state;
+  if (saved?.step && location.hash === "#"+saved.step) {
+    role = saved.role;
+    birthMonth = saved.birthMonth;
+    if (saved.step === "birthday" && Number.isInteger(birthMonth)) {
+      birthday.elements.month.value = birthMonth % 12 + 1;
+      birthday.elements.year.value = Math.floor(birthMonth / 12);
+    }
+    show(saved.step);
+  } else {
+    show(location.hash === "#login" ? "signin" : "roles");
   }
-  show(login ? "signin" : "roles");
 }
-window.addEventListener("hashchange",route);
+window.addEventListener("popstate",route);
 if (!demo) {
   byId("showLogin").onclick = () => {
     const password = signin.elements.password;
