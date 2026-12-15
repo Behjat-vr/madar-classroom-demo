@@ -251,60 +251,6 @@
     card.append(conversation,action("بعداً تکمیل می‌کنم",home));
     return card;
   }
-  let authMode = "login";
-  function authScreen() {
-    const registering = authMode === "register";
-    const card = box(registering ? "حساب تازه" : "حساب مدرسه");
-    card.classList.add("school-login", "school-auth");
-    const modes = node("div",null,"school-auth-modes");
-    for (const [mode,text] of [["login","ورود"],["register","ثبت‌نام"]]) {
-      const tab = action(text,() => {
-        authMode = mode;
-        notice("");
-        render();
-        content.querySelector('[aria-pressed="true"]')?.focus();
-      });
-      tab.setAttribute("aria-pressed",String(authMode === mode));
-      modes.append(tab);
-    }
-    const credentials = [field("username","نام کاربری"),field("password","رمز عبور","password")];
-    const fields = registering ? [field("inviteCode","کد دعوت مدرسه"),field("name","نام نمایشی"),...credentials] : credentials;
-    const auth = form(fields,registering ? "ساخت حساب" : "ورود",async values => {
-      if (registering) {
-        try {
-          await request("register",{
-            inviteCode:values.inviteCode.trim(),name:values.name.trim(),
-            username:values.username.trim(),password:values.password
-          });
-        } catch (error) {
-          if ([404,405,501].includes(error.status) || error instanceof SyntaxError || (error.status === 401 && error.message === "session")) throw Error("registration-unavailable");
-          throw error;
-        }
-      } else await request("login",values);
-      authMode = "login";
-      await refresh();
-    });
-    auth.elements.username.autocomplete = "username";
-    auth.elements.username.autocapitalize = "none";
-    auth.elements.username.spellcheck = false;
-    auth.elements.username.maxLength = 40;
-    if (!registering) auth.elements.password.removeAttribute("minlength");
-    if (registering) {
-      auth.elements.inviteCode.autocomplete = "off";
-      auth.elements.inviteCode.spellcheck = false;
-      auth.elements.name.autocomplete = "nickname";
-    }
-    const reveal = action("نمایش رمز",() => {
-      const visible = auth.elements.password.type === "password";
-      auth.elements.password.type = visible ? "text" : "password";
-      reveal.textContent = visible ? "پنهان کردن رمز" : "نمایش رمز";
-    },"hint");
-    auth.insertBefore(reveal,auth.querySelector('button'));
-    card.append(modes,node("p",registering ?
-      "کد دعوتی را وارد کن که از مدرسه گرفته‌ای. دسترسی حساب از روی همان دعوت تعیین می‌شود." :
-      "با نام کاربری و رمز حساب مدرسه وارد شو."),auth);
-    return card;
-  }
   function render() {
     const logged=Boolean(state?.user);
     document.body.classList.toggle("student-space",state?.user?.role==="student");
@@ -312,10 +258,7 @@
     tabs.hidden=!logged;
     el("school-logout").hidden=!logged;
     if (!logged) {
-      draft=null;
-      el("school-title").textContent=authMode==="register"?"ثبت‌نام در مدرسه":"ورود به مدرسه";
-      el("school-subtitle").textContent="مدرسهٔ هوشمند استاد رضایی";
-      content.replaceChildren(authScreen());
+      location.replace("signup.html#login");
       return;
     }
     const user=state.user;

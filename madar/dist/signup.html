@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ثبت‌نام در مدرسهٔ هوشمند</title>
+  <link rel="stylesheet" href="signup.css">
+  <script defer src="signup-age.js"></script>
+  <script defer src="signup.js"></script>
+</head>
+<body>
+  <header>
+    <nav>
+      <a class="brand" href="./"><img src="assets/school-mark.svg" width="42" height="42" alt="">مدرسهٔ هوشمند</a>
+      <a class="home" href="./">⌂ خانه</a>
+      <span>قبلاً حساب ساخته‌ای؟</span><a class="enter" href="#login">ورود</a>
+    </nav>
+  </header>
+  <main>
+    <section>
+      <div id="roles">
+        <h1>با چه نقشی وارد مدرسه می‌شوی؟</h1>
+        <button data-role="student"><i></i>دانش‌آموز</button>
+        <button data-role="teacher"><i></i>معلم</button>
+        <button data-role="parent"><i></i>والد</button>
+        <button data-role="school">راهنمای مدیر مدرسه</button>
+      </div>
+      <article id="played" hidden>
+        <h2>قبلاً در دنیای ریاضی استاد رضایی بازی کرده‌ای؟</h2>
+        <div class="scene" role="img" aria-label="درهٔ عددها در دنیای ریاضی"></div>
+        <div class="choices"><a href="#login">بله</a><button id="new">نه، تازه‌وارد هستم</button></div>
+        <button class="back">انتخاب نقش دیگر</button>
+      </article>
+      <form id="signin" hidden method="post">
+        <h2>ورود به مدرسه</h2>
+        <div id="credentials">
+          <label>نام کاربری<input name="username" required autocomplete="username" autocapitalize="none" maxlength="40"></label>
+          <label>رمز عبور<span class="password"><input name="password" type="password" required autocomplete="current-password"><button type="button" id="showLogin">نمایش</button></span></label>
+        </div>
+        <p id="loginError" role="alert"></p>
+        <button class="primary">ورود</button>
+        <a class="back" href="#roles">ساخت حساب تازه</a>
+      </form>
+      <article id="school" hidden>
+        <button class="back">‹ انتخاب نقش دیگر</button>
+        <h2>راه‌اندازی مدرسه</h2>
+        <p>مدیر مدرسه با حساب اولیهٔ سرور وارد می‌شود، کلاس‌ها را می‌سازد و برای معلم‌ها، خانواده‌ها و دانش‌آموزان دعوت‌نامه صادر می‌کند. برای دریافت حساب مدیریت با مسئول راه‌اندازی مدرسه تماس بگیرید.</p>
+        <a href="panel.html">پنل مدرسه</a>
+      </article>
+      <form id="birthday" hidden>
+        <button type="button" class="back">‹ انتخاب نقش دیگر</button>
+        <h2>ثبت‌نام دانش‌آموز</h2>
+        <p>ماه و سال تولدت را به شمسی انتخاب کن تا مراحل مناسب سن تو را نشان بدهیم.</p>
+        <div class="line">تاریخ تولد<small>الزامی</small></div>
+        <div class="date">
+          <select required aria-label="ماه تولد" name="month"><option value="">ماه</option></select>
+          <select required aria-label="سال تولد" name="year"><option value="">سال</option></select>
+        </div>
+        <button class="primary">ادامه</button>
+      </form>
+      <form id="account" method="post" hidden>
+        <button type="button" class="back">‹ بازگشت</button>
+        <h2></h2>
+        <div class="divider">ساخت حساب</div>
+        <div class="date">
+          <label>نام کوچک<input name="firstName" dir="rtl" maxlength="40" required pattern=".*\S.*" autocomplete="given-name"></label>
+          <label>حرف اول نام خانوادگی<input name="initial" dir="rtl" required maxlength="1" pattern="\p{L}" autocomplete="off"></label>
+        </div>
+        <label class="agree"><input type="checkbox" required name="accepted"><span><button type="button" data-info="terms">شرایط استفاده</button> و <button type="button" data-info="privacy">حریم خصوصی</button> مدرسه را خواندم و می‌پذیرم.</span></label>
+        <label id="guardian">ایمیل پدر، مادر یا سرپرست
+          <small>با اجازهٔ سرپرست وارد کن. مدرسه این نشانی را برای تماس ثبت می‌کند. ایمیل خودکار ارسال نمی‌شود.</small>
+          <input name="guardianEmail" type="email" maxlength="254" autocomplete="off">
+        </label>
+        <label>نام کاربری<small>۳ تا ۴۰ نویسهٔ انگلیسی یا عدد. از نام واقعی‌ات استفاده نکن.</small>
+          <input name="username" required autocomplete="username" minlength="3" maxlength="40" pattern="[a-zA-Z0-9][a-zA-Z0-9._\-]{2,39}">
+        </label>
+        <label>رمز عبور<small>رمزی بین ۱۲ تا ۱۲۸ نویسه انتخاب کن.</small>
+          <span class="password"><input type="password" required name="password" autocomplete="new-password" minlength="12" maxlength="128"><button type="button" id="reveal" aria-label="نمایش رمز" aria-pressed="false">نمایش</button></span>
+        </label>
+        <label id="invite">کد دعوت مدرسه<small>کدی را وارد کن که مدرسه برای همین نقش صادر کرده است.</small>
+          <input name="inviteCode" autocomplete="off" required minlength="8" maxlength="128">
+        </label>
+        <p id="message" role="alert"></p>
+        <button class="primary">ثبت‌نام</button>
+      </form>
+      <div id="login" hidden>قبلاً حساب ساخته‌ای؟ <a href="#login">ورود</a></div>
+    </section>
+  </main>
+  <dialog id="terms"><h2>شرایط استفاده</h2><p>از دعوت مخصوص خودت استفاده کن. رمزت را در اختیار دیگران نگذار و در گفت‌وگوهای کلاس به حریم دیگران احترام بگذار.</p><form method="dialog"><button>بستن</button></form></dialog>
+  <dialog id="privacy"><h2>حریم خصوصی</h2><p>نام کوچک و حرف اول نام خانوادگی در کلاس و پیام‌ها نمایش داده می‌شود. مدرسه پذیرش شرایط و در صورت نیاز ایمیل سرپرست را ثبت می‌کند. ماه و سال تولد برای تعیین مسیر ثبت‌نام بررسی می‌شوند و ذخیره نمی‌شوند.</p><form method="dialog"><button>بستن</button></form></dialog>
+</body>
+</html>

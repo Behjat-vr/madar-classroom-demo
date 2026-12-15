@@ -92,6 +92,11 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
     res.setHeader("Set-Cookie",cookie(token));
   };
   const attempts = [];
+  db.exec(`CREATE TABLE IF NOT EXISTS signup_details (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id),
+    accepted_at INTEGER NOT NULL,
+    guardian_email TEXT
+  )`);
   const registerAttempts = [];
   const checkRate = bucket => {
     const now = Date.now();
@@ -260,10 +265,27 @@ function createSchool({origin,json,bodyFrom,checkModel,intakeReply,isOnline,choo
             need(sql(activeUser).get(invite.student_id)?.role === "student","invalid-invite",422);
           }
           need(!sql("SELECT id FROM users WHERE username=?").get(username),"username-taken",409);
+          let guardian = null;
+          // Existing invitation clients omit signup metadata.
+          if (body.signup !== undefined) {
+            need(body.signup?.role === invite.role,"invite-role",422);
+            need(body.signup.accepted === true,"terms",422);
+            if (invite.role === "student") {
+              const months = require("./dist/signup-age.js")() - body.signup.birthMonth;
+              need(Number.isInteger(body.signup.birthMonth) && months >= 0 && months < 111 * 12,"birthday",422);
+              if (months < 13 * 12) {
+                guardian = label(body.guardianEmail,254);
+                need(/^[^\s@]+@[^\s@]+$/.test(guardian),"guardian-email",422);
+              }
+            }
+          }
           const claimed = sql("UPDATE invites SET used_at=? WHERE id=? AND used_at IS NULL AND expires_at>?").run(now,invite.id,now);
           need(claimed.changes === 1,"invalid-invite",422);
           const created = sql("INSERT INTO users(username,name,role,hash) VALUES(?,?,?,?)").run(username,displayName,invite.role,hash);
           const userId = Number(created.lastInsertRowid);
+          if (body.signup) {
+            sql("INSERT INTO signup_details(user_id,accepted_at,guardian_email) VALUES(?,?,?)").run(userId,now,guardian);
+          }
           sql("UPDATE invites SET used_by=? WHERE id=?").run(userId,invite.id);
           if (invite.role === "student" && invite.class_id !== null) {
             sql("INSERT OR IGNORE INTO enrollment(class_id,student_id) VALUES(?,?)").run(invite.class_id,userId);
