@@ -9,16 +9,39 @@
   <script defer src="signup.js"></script>
 </head>
 <body>
-  <a class="brand" href="./"><img src="assets/school-mark.svg" width="68" height="68" alt="خانهٔ مدرسهٔ هوشمند"></a>
+  <header>
+    <nav>
+      <a class="brand" href="./"><img src="assets/school-mark.svg" width="42" height="42" alt="">مدرسهٔ هوشمند</a>
+      <a class="home" href="./">⌂ خانه</a>
+      <span>قبلاً حساب ساخته‌ای؟</span><a class="enter" href="#login">ورود</a>
+    </nav>
+  </header>
   <main>
     <section>
       <div id="roles">
-        <h1>ثبت‌نام در مدرسهٔ هوشمند</h1>
-        <button data-role="student"><i class="photo girl"></i><span>دانش‌آموز<small>می‌خواهم درس بخوانم و تمرین کنم.</small></span>‹</button>
-        <button data-role="parent"><i class="photo parent"></i><span>خانواده<small>می‌خواهم به یادگیری فرزندم کمک کنم.</small></span>‹</button>
-        <button data-role="teacher"><i class="photo teacher"></i><span>معلم<small>برای دانش‌آموزان کلاسم درس و تکلیف می‌سازم.</small></span>‹</button>
-        <button data-role="school"><i aria-hidden="true">🏫</i><span>مدرسه یا منطقهٔ آموزشی<small>راه‌اندازی مدرسه و مدیریت کلاس‌ها</small></span><em>بیشتر بدانید</em></button>
+        <h1>با چه نقشی وارد مدرسه می‌شوی؟</h1>
+        <button data-role="student"><i></i>دانش‌آموز</button>
+        <button data-role="teacher"><i></i>معلم</button>
+        <button data-role="parent"><i></i>والد</button>
+        <button data-role="school">راهنمای مدیر مدرسه</button>
+        <img class="welcome" src="assets/rezai/welcome.webp" alt="">
       </div>
+      <article id="played" hidden>
+        <h2>قبلاً در دنیای ریاضی استاد رضایی بازی کرده‌ای؟</h2>
+        <div class="scene"><img src="assets/rezai/game.webp" alt="استاد رضایی در دنیای ریاضی"></div>
+        <div class="choices"><a href="#login">بله</a><button id="new">نه، تازه‌وارد هستم</button></div>
+        <button class="back">انتخاب نقش دیگر</button>
+      </article>
+      <form id="signin" hidden method="post">
+        <h2>ورود به مدرسه</h2>
+        <div id="credentials">
+          <label>نام کاربری<input name="username" required autocomplete="username" autocapitalize="none" maxlength="40"></label>
+          <label>رمز عبور<span class="password"><input name="password" type="password" required autocomplete="current-password"><button type="button" id="showLogin">نمایش</button></span></label>
+        </div>
+        <p id="loginError" role="alert"></p>
+        <button class="primary">ورود</button>
+        <a class="back" href="#roles">ساخت حساب تازه</a>
+      </form>
       <article id="school" hidden>
         <button class="back">‹ انتخاب نقش دیگر</button>
         <h2>راه‌اندازی مدرسه</h2>
@@ -39,6 +62,11 @@
       <form id="account" method="post" hidden>
         <button type="button" class="back">‹ بازگشت</button>
         <h2></h2>
+        <div class="divider">ساخت حساب</div>
+        <div class="date">
+          <label>نام کوچک<input name="firstName" dir="rtl" maxlength="40" required pattern=".*\S.*" autocomplete="given-name"></label>
+          <label>حرف اول نام خانوادگی<input name="initial" dir="rtl" required maxlength="1" pattern="\p{L}" autocomplete="off"></label>
+        </div>
         <label class="agree"><input type="checkbox" required name="accepted"><span><button type="button" data-info="terms">شرایط استفاده</button> و <button type="button" data-info="privacy">حریم خصوصی</button> مدرسه را خواندم و می‌پذیرم.</span></label>
         <label id="guardian">ایمیل پدر، مادر یا سرپرست
           <small>با اجازهٔ سرپرست وارد کن. مدرسه این نشانی را برای تماس ثبت می‌کند. ایمیل خودکار ارسال نمی‌شود.</small>
@@ -56,19 +84,10 @@
         <p id="message" role="alert"></p>
         <button class="primary">ثبت‌نام</button>
       </form>
-      <p id="login">قبلاً حساب ساخته‌ای؟ <a href="panel.html">ورود</a></p>
+      <div id="login" hidden>قبلاً حساب ساخته‌ای؟ <a href="#login">ورود</a></div>
     </section>
-    <aside>
-      <div class="art" aria-hidden="true">
-        <i class="photo boy"></i><i class="photo girl"></i>
-        <div class="laptop"><img src="assets/school-mark.svg" alt=""></div>
-        <b>✳</b><em>◇</em>
-      </div>
-      <h3>می‌دانستی؟</h3>
-      <p>وقتی راه‌حل یک مسئله را با کلمه‌های خودت توضیح می‌دهی، بهتر می‌فهمی کدام بخشش هنوز به تمرین نیاز دارد.</p>
-    </aside>
   </main>
   <dialog id="terms"><h2>شرایط استفاده</h2><p>از دعوت مخصوص خودت استفاده کن. رمزت را در اختیار دیگران نگذار و در گفت‌وگوهای کلاس به حریم دیگران احترام بگذار.</p><form method="dialog"><button>بستن</button></form></dialog>
-  <dialog id="privacy"><h2>حریم خصوصی</h2><p>نام کاربری در کلاس و پیام‌ها نمایش داده می‌شود. مدرسه پذیرش شرایط و در صورت نیاز ایمیل سرپرست را ثبت می‌کند. ماه و سال تولد برای تعیین مسیر ثبت‌نام بررسی می‌شوند و ذخیره نمی‌شوند.</p><form method="dialog"><button>بستن</button></form></dialog>
+  <dialog id="privacy"><h2>حریم خصوصی</h2><p>نام کوچک و حرف اول نام خانوادگی در کلاس و پیام‌ها نمایش داده می‌شود. مدرسه پذیرش شرایط و در صورت نیاز ایمیل سرپرست را ثبت می‌کند. ماه و سال تولد برای تعیین مسیر ثبت‌نام بررسی می‌شوند و ذخیره نمی‌شوند.</p><form method="dialog"><button>بستن</button></form></dialog>
 </body>
 </html>

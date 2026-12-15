@@ -1,69 +1,87 @@
-@font-face{font-family:Vazir;src:url(assets/vazirmatn.woff2)}
+@font-face{font-family:Vazir;src:url(assets/vazirmatn.woff2);font-display:swap}
 *{box-sizing:border-box}
-[hidden]{display:none!important}
-body{background:#f8f9fb;color:#111932;margin:0;font:18px/1.65 Vazir,sans-serif}
-.brand{display:block;width:68px;margin:38px auto 78px;line-height:0}
-main{display:grid;grid-template-columns:repeat(2,minmax(0,536px));justify-content:space-between;width:min(1256px,92%);margin:0 auto 60px;gap:7%}
-h1{font-size:29px;margin:0 0 34px}
-h2,h3{font-size:22px;margin:0 0 14px}
-a,button{font:inherit;color:#5148db;font-weight:600;cursor:pointer}
-button{border:none;background:none;padding:0}
-button:focus-visible,a:focus-visible,input:focus,select:focus{outline:3px solid #8093f1;outline-offset:3px}
-#roles button{display:flex;align-items:center;width:100%;text-align:right;border:1px solid #c9cbd2;box-shadow:0 3px 2px #21245630;background:white;padding:16px 20px;min-height:115px;gap:24px;margin-bottom:19px;border-radius:10px;font-size:28px}
-#roles button:last-child{background:#ebf1ff}
-#roles button:hover{border-color:#5148db;transform:translateY(-1px)}
-#roles span{flex:1;color:#111932;font-size:20px}
-#roles small{font-size:16px;font-weight:400;color:#36405a}
-#roles em{font:normal 15px Vazir}
-i{display:block;width:74px;aspect-ratio:1;font:normal 48px/74px sans-serif;text-align:center}
-.photo{background:url(assets/signup.webp) 0 0/201% 201%}
-.girl{background-position:100% 0;clip-path:polygon(50% 0,100% 38%,80% 100%,18% 100%,0 38%)}
-.parent{background-position:0 100%;border-radius:50%}
-.teacher{background-position:100% 100%;clip-path:polygon(20% 0,100% 0,80% 100%,0 100%)}
-aside{text-align:center}
-.art{position:relative;aspect-ratio:1.65;margin:0 auto 58px;width:95%;direction:ltr}
-.art:before{content:"";position:absolute;background:#f3eddf;inset:15% 12% 10% 5%;border-radius:66% 34% 47% 53%;transform:rotate(7deg)}
-.art>*{position:absolute}
-.boy{width:34%;left:3%;clip-path:polygon(44% 0,100% 28%,91% 90%,30% 100%,0 45%)}
-.art .girl{right:0;top:34%;width:33%;border-radius:50%;clip-path:none}
-.laptop{width:39%;height:46%;left:32%;top:26%;transform:skew(-14deg) rotate(5deg);background:#c47b5d;border:14px solid #f1b07e;display:grid;place-items:center}
-.laptop:after{content:"";position:absolute;top:100%;right:-14px;width:175%;height:60%;background:#f1b07e;clip-path:polygon(38% 0,100% 0,64% 100%,0 64%)}
-.laptop img{width:42%;filter:grayscale(1) invert(1);mix-blend-mode:screen}
-.art b{bottom:0;left:0;font-size:48px;color:#ffb214}
-.art em{right:14%;top:4%;color:coral;font-size:40px}
-body.account .art{aspect-ratio:1.25}
-body.account .art:before,body.account .laptop,body.account .art .girl{display:none}
-body.account .boy{width:72%;left:10%;top:5%}
-.back{display:block;margin:0 0 30px}
-#birthday p{color:#555d70;margin:0 0 36px}
-.line,.date,.agree{display:flex;gap:12px;align-items:center;justify-content:space-between}
-.date{margin-top:8px}
+[hidden],p:empty{display:none!important}
+body{margin:0;min-height:100vh;background:#a6e6f4;color:#303039;font:18px/1.65 Vazir,sans-serif}
+body[data-step=roles]{background:#f8eadc}
+body:not([data-step=roles])::before,body:not([data-step=roles])::after{
+  content:"";position:fixed;inset:auto 0 0;height:45vh;z-index:-1;pointer-events:none;
+  background:radial-gradient(circle at 5% 53%,white 0%,#f7f7fa 8%,#c7c9d6 12%,transparent 12.2%),
+    radial-gradient(circle at 0% 85%,white 12%,#dadbe3 16%,transparent 16.2%),
+    radial-gradient(circle at 61% 83%,white 16%,#eeeef4 21%,transparent 21.3%),
+    radial-gradient(circle at 40% 90%,white 11%,#e0e1eb 15%,transparent 15.3%),
+    radial-gradient(circle at 100% 80%,white 12%,#cccddd 16%,transparent 16.2%)
+}
+body:not([data-step=roles])::after{transform:scaleX(-1) translateY(28%);filter:drop-shadow(0 -4px 5px #44517020)}
+header{background:#fff}
+nav,.brand,.date,.choices,#login,.divider,.agree{display:flex;align-items:center;gap:18px}
+nav{width:min(1520px,94%);margin:auto;min-height:70px;font-weight:800}
+nav span{margin-inline-start:auto}
+.brand{color:#dc4e00;gap:9px;font-size:21px}
+a,button{font:inherit;text-decoration:none;color:inherit;font-weight:800;cursor:pointer}
+button{border:0;background:none;padding:0}
+.enter{background:#225352;color:#fff;padding:11px 32px;border-radius:5px}
+main{width:min(586px,94%);margin:48px auto 60px}
+body[data-step=roles] main{margin-top:30px;width:min(572px,94%)}
+#roles{position:relative;background:#e65000;border-radius:8px;padding:27px 34px 15px;text-align:center;color:white;margin-bottom:285px}
+h1,h2{font-size:clamp(23px,3vw,30px);text-align:center;line-height:1.45;font-weight:900;margin:0 0 24px}
+h1{font-size:26px}
+#roles button:not([data-role=school]){display:grid;grid-template-columns:1fr 38%;align-items:center;border:1px solid #d5d5d5;background:white;border-radius:7px;box-shadow:0 4px 5px #6d26054d;width:100%;margin-bottom:22px;min-height:158px;color:#c34400;font-size:26px}
+#roles i{grid-column:2;grid-row:1;width:120px;aspect-ratio:1;border-radius:50%;background:url(assets/entry-roles.webp) left center/300% 100%;justify-self:center}
+#roles [data-role=teacher] i{background-position:center}
+#roles [data-role=parent] i{background-position:right}
+#roles [data-role=school]{font-size:15px;text-decoration:underline}
+.welcome{position:absolute;top:101%;left:50%;transform:translateX(-50%);width:min(75%,320px);background:radial-gradient(ellipse at 50% 95%,white 66%,transparent 66.5%);border-radius:50%}
+section>form,article,#login,dialog{
+  position:relative;padding:34px;background:#fff2da;border:1px solid #655448;border-radius:6px;outline:1px solid #dbc8a5;outline-offset:-16px;
+  box-shadow:0 9px #57445b99;isolation:isolate
+}
+section>form:before,article:before,#login:before,section>form:after,article:after,#login:after{
+  content:"";position:absolute;top:-2px;left:-2px;width:36px;height:36px;border-radius:0 0 6px;
+  background:linear-gradient(135deg,#a6e6f4 48%,#655448 49%,#f1d59b 52%);box-shadow:2px 3px #8a735155;z-index:-1
+}
+section>form:after,article:after,#login:after{inset:auto -2px -2px auto;transform:rotate(180deg)}
+#played{padding:38px 50px 28px;text-align:center}
+.scene{position:relative;margin:26px auto 48px;aspect-ratio:1.7;background:url(assets/world.webp) left top/202% 202%;border:1px solid #bca589}
+.scene img{position:absolute;width:50%;right:-5%;bottom:-12%;filter:drop-shadow(0 5px 5px #38225255)}
+.choices>* ,.primary,#login a{flex:1;text-align:center;display:block;padding:13px 8px;border-radius:8px;border:2px solid #37343a;box-shadow:inset 0 0 0 5px #ffffff57,0 5px #897b7b;background:linear-gradient(#fff,#e4e4e4);font-size:20px}
+.primary{width:100%;color:white;background:linear-gradient(#13846b,#147856);margin:25px auto 8px}
+#login{margin-top:29px;font-weight:900;justify-content:space-between;font-size:21px}
+#login a{background:#236eae;color:white;flex:0 0 115px}
+.back{display:block;color:#29587c;font-size:16px;margin-bottom:10px}
+#played .back,#signin .back{margin:24px auto 0;text-align:center}
+.divider:before,.divider:after{content:"";height:1px;background:#dfcaa7;flex:1}
 label,small,.password{display:block}
-label{margin-top:20px}
-small{font-size:15px}
-input,select,.primary,.agree{width:100%;min-width:0;font:inherit;min-height:49px;background:white;border:1px solid #878a95;border-radius:9px;padding:8px 12px;color:inherit}
-input{direction:ltr;margin-top:6px}
-.agree{justify-content:start;font-size:16px;padding:16px;border-color:#8093f1}
-.agree input{width:20px;min-height:20px;margin:0;flex:none;accent-color:#5750ef}
+label,.line{margin-top:15px}
+small{font-size:14px}
+.date>*{flex:1;min-width:0}
+.line{display:flex;justify-content:space-between}
+input,select{width:100%;border:1px solid #504844;border-radius:4px;padding:9px 12px;min-height:49px;min-width:0;font:inherit;background:#fff}
+input:not([dir]){direction:ltr}
+input[name=initial]{display:block;width:68px}
+.agree{font-size:15px;gap:8px}
+.agree input{width:20px;min-height:20px;flex:none}
+.agree button,article>a,dialog button{color:#225d99;text-decoration:underline}
 .password{position:relative}
-.password input{padding-right:75px}
-#reveal{position:absolute;right:14px;top:30%;font-size:14px}
-.primary{background:#5750ef;color:white;font-weight:bold;border:0;margin-top:24px}
-.primary:hover{background:#453ec9}
-.primary:disabled{opacity:.6}
-#login{margin-top:36px}
-#message{color:#a02b41;margin:0}
-dialog{width:min(470px,92%);border:0;border-radius:14px;color:inherit;padding:28px}
-dialog::backdrop{background:#101a3855}
-@media(max-width:760px){
-.brand{margin:20px auto 30px}
-.brand img{width:54px;height:54px}
-main{display:block;max-width:536px}
-#roles button{gap:12px;padding:12px;min-height:92px}
-#roles span{font-size:17px}
-#roles small,#roles em{font-size:14px}
-i{width:54px;font-size:34px}
-h1{font-size:23px;margin-bottom:20px}
-aside{margin-top:42px;font-size:16px}
-.art{max-width:310px;margin-bottom:20px}
+.password input{padding-right:76px}
+.password button{position:absolute;right:12px;top:11px;font-size:15px;color:#275677}
+[role=alert]{color:#a02524}
+dialog{width:min(480px,92%)}
+dialog::backdrop{background:#12163266}
+:is(a,button):focus-visible,input:focus,select:focus{outline:3px solid #3866cc;outline-offset:3px}
+button:hover,.choices a:hover{filter:brightness(.96)}
+button:active,.choices a:active{transform:translateY(3px)}
+@media(max-width:620px){
+  nav span,.home{display:none}
+  nav{justify-content:space-between;min-height:60px}
+  .brand{font-size:17px}
+  .enter{padding:7px 20px}
+  main,body[data-step=roles] main{margin-top:22px}
+  #roles,#played,section>form,#login{padding:28px 20px}
+  #roles button:not([data-role=school]){min-height:112px;font-size:21px;margin-bottom:14px}
+  #roles i{width:min(80px,22vw)}
+  h1{font-size:21px}
+  .date,.choices,#login{gap:9px;font-size:15px}
+  .choices>*{font-size:16px;padding:11px 2px}
+  #login a{flex-basis:80px}
+  section>form,article,#login{outline-offset:-10px}
 }

@@ -251,32 +251,6 @@
     card.append(conversation,action("بعداً تکمیل می‌کنم",home));
     return card;
   }
-  function authScreen() {
-    const card = box("حساب مدرسه");
-    card.classList.add("school-login", "school-auth");
-    const modes = node("div",null,"school-auth-modes");
-    const login = action("ورود",()=>auth.elements.username.focus());
-    login.setAttribute("aria-pressed","true");
-    modes.append(login,action("ثبت‌نام",()=>location.assign("signup.html")));
-    const credentials = [field("username","نام کاربری"),field("password","رمز عبور","password")];
-    const auth = form(credentials,"ورود",async values => {
-      await request("login",values);
-      await refresh();
-    });
-    auth.elements.username.autocomplete = "username";
-    auth.elements.username.autocapitalize = "none";
-    auth.elements.username.spellcheck = false;
-    auth.elements.username.maxLength = 40;
-    auth.elements.password.removeAttribute("minlength");
-    const reveal = action("نمایش رمز",() => {
-      const visible = auth.elements.password.type === "password";
-      auth.elements.password.type = visible ? "text" : "password";
-      reveal.textContent = visible ? "پنهان کردن رمز" : "نمایش رمز";
-    },"hint");
-    auth.insertBefore(reveal,auth.querySelector('button'));
-    card.append(modes,node("p","با نام کاربری و رمز حساب مدرسه وارد شو."),auth);
-    return card;
-  }
   function render() {
     const logged=Boolean(state?.user);
     document.body.classList.toggle("student-space",state?.user?.role==="student");
@@ -284,10 +258,7 @@
     tabs.hidden=!logged;
     el("school-logout").hidden=!logged;
     if (!logged) {
-      draft=null;
-      el("school-title").textContent="ورود به مدرسه";
-      el("school-subtitle").textContent="مدرسهٔ هوشمند استاد رضایی";
-      content.replaceChildren(authScreen());
+      location.replace("signup.html#login");
       return;
     }
     const user=state.user;

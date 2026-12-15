@@ -14,15 +14,27 @@ for (let year = Math.floor(today/12); year >= Math.floor(today/12)-110; year--) 
   birthday.elements.year.add(new Option(year.toLocaleString("fa",{useGrouping:false}),year));
 }
 function show(step) {
-  for (const name of ["roles","birthday","account","school"]) byId(name).hidden = step !== name;
-  document.body.classList.toggle("account",step==="account");
+  for (const name of ["roles","played","birthday","account","school","signin"]) byId(name).hidden = step !== name;
+  document.body.dataset.step = step;
+  const entry = document.querySelector(".enter");
+  entry.href = step === "signin" ? "#roles" : "#login";
+  entry.textContent = step === "signin" ? "ثبت‌نام" : "ورود";
+  document.querySelector("nav span").textContent = step === "signin" ? "حساب نداری؟" : "قبلاً حساب ساخته‌ای؟";
+  byId("login").hidden = !["account","birthday"].includes(step);
+  if (step !== "signin") {
+    byId("signin").reset();
+    if (!demo) {
+      byId("signin").elements.password.type = "password";
+      byId("showLogin").textContent = "نمایش";
+    }
+  }
   const title = byId(step).querySelector("h1,h2");
   title.tabIndex = -1;
   title.focus({preventScroll:true});
   window.scrollTo(0,0);
 }
 function credentials() {
-  account.querySelector("h2").textContent = "ثبت‌نام " + roles[role];
+  account.querySelector("h2").textContent = role === "student" ? "من بازیکن تازه‌ام" : "ثبت‌نام " + roles[role];
   const guardian = role === "student" && today - birthMonth < 156;
   byId("guardian").hidden = fields.guardianEmail.disabled = !guardian;
   fields.guardianEmail.required = guardian;
@@ -35,12 +47,13 @@ for (const button of document.querySelectorAll("[data-role]")) {
     role = button.dataset.role;
     birthMonth = undefined;
     if (role === "school") show("school");
-    else if (role === "student") show("birthday");
+    else if (role === "student") show("played");
     else credentials();
   };
 }
 for (const button of document.querySelectorAll(".back")) {
   button.onclick = () => {
+    if (button.form === birthday) return show("played");
     if (button.form === account && role === "student") return show("birthday");
     account.reset();
     setVisible(false);
@@ -68,7 +81,9 @@ function setVisible(visible) {
 byId("reveal").onclick = () => setVisible(fields.password.type==="password");
 const submit = account.querySelector(".primary");
 if (demo) {
-  byId("login").innerHTML = 'نسخهٔ نمایشی · <a href="panel.html">مشاهدهٔ پنل‌ها</a>';
+  byId("credentials").remove();
+  byId("signin").querySelector("h2").textContent = "ورود به نسخهٔ نمایشی";
+  byId("signin").querySelector(".primary").textContent = "مشاهدهٔ پنل نمونه";
   byId("invite").hidden = fields.inviteCode.disabled = true;
   submit.textContent = "مشاهدهٔ پنل نمونه";
   account.querySelector("h2").insertAdjacentHTML("afterend","<p>این فرم نمایشی است. فقط اطلاعات ساختگی وارد کن. حساب واقعی در سرور مدرسه ساخته می‌شود.</p>");
@@ -89,7 +104,9 @@ account.onsubmit = async event => {
   }
   if (submit.disabled) return;
   const data = Object.fromEntries(new FormData(account));
-  data.name = data.username;
+  data.name = data.firstName.trim() + " " + data.initial;
+  delete data.firstName;
+  delete data.initial;
   data.signup = {role,birthMonth,accepted:fields.accepted.checked};
   submit.disabled = account.querySelector(".back").disabled = true;
   try {
@@ -105,3 +122,46 @@ account.onsubmit = async event => {
     submit.disabled = account.querySelector(".back").disabled = false;
   }
 };
+
+byId("new").onclick = () => show("birthday");
+const signin = byId("signin");
+function route() {
+  const login = location.hash === "#login";
+  byId("loginError").textContent = "";
+  if (login) {
+    account.reset();
+    setVisible(false);
+  }
+  show(login ? "signin" : "roles");
+}
+window.addEventListener("hashchange",route);
+if (!demo) {
+  byId("showLogin").onclick = () => {
+    const password = signin.elements.password;
+    password.type = password.type === "password" ? "text" : "password";
+    byId("showLogin").textContent = password.type === "password" ? "نمایش" : "پنهان";
+  };
+}
+signin.onsubmit = async event => {
+  event.preventDefault();
+  if (demo) {
+    location.href = role === "student" ? "student-preview.html" : "panel.html";
+    return;
+  }
+  const action = signin.querySelector(".primary");
+  if (action.disabled) return;
+  action.disabled = true;
+  try {
+    const response = await fetch("/api/school/login",{
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(Object.fromEntries(new FormData(signin)))
+    });
+    if (response.ok) location.replace("panel.html");
+    else byId("loginError").textContent = response.status === 429 ? errors.rate : "نام کاربری یا رمز عبور درست نیست.";
+  } catch {
+    byId("loginError").textContent = "ارتباط با مدرسه برقرار نشد. دوباره امتحان کن.";
+  } finally {
+    action.disabled = false;
+  }
+};
+route();
